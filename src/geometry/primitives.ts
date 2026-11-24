@@ -88,3 +88,113 @@ export function createIcosphere(subdivisions: number, name = `icosphere-${subdiv
   return Mesh.fromArrays(name, positions, positions, faces);
 }
 
+/**
+ * Crea una malla de disco de acreción (anillo / corona circular) en el plano XZ
+ * centrada en el origen con un grosor mínimo para ser un volumen 3D cerrado.
+ *
+ * @param innerRadius Radio interior del disco (fuera del horizonte y la esfera de fotones).
+ * @param outerRadius Radio exterior del disco.
+ * @param rings Divisiones radiales (concéntricas).
+ * @param sectors Divisiones angulares alrededor del eje Y.
+ * @param halfThickness Semigrosor en el eje Y.
+ */
+export function createAccretionDiskMesh(
+  innerRadius = 2.2,
+  outerRadius = 8.5,
+  rings = 16,
+  sectors = 64,
+  halfThickness = 0.03,
+  name = 'accretion-disk',
+): Mesh {
+  if (innerRadius <= 0 || outerRadius <= innerRadius) {
+    throw new Error('createAccretionDiskMesh: radios inválidos (innerRadius debe ser > 0 y < outerRadius).');
+  }
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+
+  // 1. Vértices de la cara superior (y = +halfThickness, normal = [0, 1, 0])
+  for (let r = 0; r <= rings; r++) {
+    const u = r / rings;
+    const rad = innerRadius + u * (outerRadius - innerRadius);
+    for (let s = 0; s < sectors; s++) {
+      const phi = (2 * Math.PI * s) / sectors;
+      const x = rad * Math.cos(phi);
+      const z = rad * Math.sin(phi);
+      positions.push(x, halfThickness, z);
+      normals.push(0, 1, 0);
+    }
+  }
+
+  // 2. Vértices de la cara inferior (y = -halfThickness, normal = [0, -1, 0])
+  const topVertexCount = (rings + 1) * sectors;
+  for (let r = 0; r <= rings; r++) {
+    const u = r / rings;
+    const rad = innerRadius + u * (outerRadius - innerRadius);
+    for (let s = 0; s < sectors; s++) {
+      const phi = (2 * Math.PI * s) / sectors;
+      const x = rad * Math.cos(phi);
+      const z = rad * Math.sin(phi);
+      positions.push(x, -halfThickness, z);
+      normals.push(0, -1, 0);
+    }
+  }
+
+  // 3. Triángulos de la cara superior (normal hacia +Y)
+  for (let r = 0; r < rings; r++) {
+    const row0 = r * sectors;
+    const row1 = (r + 1) * sectors;
+    for (let s = 0; s < sectors; s++) {
+      const sNext = (s + 1) % sectors;
+      const v00 = row0 + s;
+      const v01 = row0 + sNext;
+      const v10 = row1 + s;
+      const v11 = row1 + sNext;
+      indices.push(v00, v01, v11);
+      indices.push(v00, v11, v10);
+    }
+  }
+
+  // 4. Triángulos de la cara inferior (normal hacia -Y)
+  for (let r = 0; r < rings; r++) {
+    const row0 = topVertexCount + r * sectors;
+    const row1 = topVertexCount + (r + 1) * sectors;
+    for (let s = 0; s < sectors; s++) {
+      const sNext = (s + 1) % sectors;
+      const v00 = row0 + s;
+      const v01 = row0 + sNext;
+      const v10 = row1 + s;
+      const v11 = row1 + sNext;
+      indices.push(v00, v11, v01);
+      indices.push(v00, v10, v11);
+    }
+  }
+
+  // 5. Borde interior (r = innerRadius, normal hacia el centro)
+  for (let s = 0; s < sectors; s++) {
+    const sNext = (s + 1) % sectors;
+    const t0 = s;
+    const t1 = sNext;
+    const b0 = topVertexCount + s;
+    const b1 = topVertexCount + sNext;
+    indices.push(t0, b0, b1);
+    indices.push(t0, b1, t1);
+  }
+
+  // 6. Borde exterior (r = outerRadius, normal hacia fuera)
+  const outerTopRow = rings * sectors;
+  const outerBottomRow = topVertexCount + rings * sectors;
+  for (let s = 0; s < sectors; s++) {
+    const sNext = (s + 1) % sectors;
+    const t0 = outerTopRow + s;
+    const t1 = outerTopRow + sNext;
+    const b0 = outerBottomRow + s;
+    const b1 = outerBottomRow + sNext;
+    indices.push(t0, t1, b1);
+    indices.push(t0, b1, b0);
+  }
+
+  return Mesh.fromArrays(name, positions, normals, indices);
+}
+

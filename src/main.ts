@@ -73,8 +73,8 @@ async function main(): Promise<void> {
     storageBufferBindingSize: MAX_RAY_WIDTH * MAX_RAY_HEIGHT * 16,
   });
 
-  // ---- Escena inicial (icosfera subdividida + sistema planetario) ------------
-  const solar = createSolarSystem({ icosphereSubdivisions: 4 });
+  // ---- Escena inicial (icosfera subdividida + sistema planetario + disco) ----
+  const solar = createSolarSystem({ icosphereSubdivisions: 4, enableAccretionDisk: true });
   const camera = new OrbitCamera();
   const simState = createDefaultSimState();
 
@@ -96,6 +96,11 @@ async function main(): Promise<void> {
     },
     (enabled) => {
       solar.starNode.enabled = enabled;
+    },
+    (enabled) => {
+      if (solar.accretionDiskNode) {
+        solar.accretionDiskNode.enabled = enabled;
+      }
     },
   );
   const stats = new StatsOverlay(statsEl);
@@ -162,6 +167,7 @@ async function main(): Promise<void> {
       mortonEnabled: simState.mortonEnabled,
       backgroundEnabled: simState.backgroundEnabled,
       starEnabled: simState.starEnabled,
+      accretionDiskEnabled: simState.accretionDiskEnabled,
       spotlights: spotInputs,
       viewMode: simState.viewMode,
       stepK: simState.stepK,

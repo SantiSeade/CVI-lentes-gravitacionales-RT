@@ -13,6 +13,8 @@
 //    Botón 2.º BH (2)      Activar / desactivar el 2.º agujero negro en órbita
 //    Botón Fondo (F)       Mostrar / ocultar rejilla y estrellas de fondo
 //    Botón Sol (S)         Poner / quitar el Sol (estrella emisiva)
+//    Botón Disco (D)       Activar / desactivar disco de acreción
+//    Botón Stats (P)       Mostrar / ocultar estadísticas de rendimiento
 //    Pestañas R / G / B    Seleccionar una de las 3 fuentes spotlight (RGB)
 //      └─ Estado (L)       Encender / apagar la fuente seleccionada
 //      └─ Emisión          Alternar entre Cono y Rayos paralelos
@@ -46,6 +48,7 @@ export interface SimulationState {
   mortonEnabled: boolean;
   backgroundEnabled: boolean;
   starEnabled: boolean;
+  accretionDiskEnabled: boolean;
   secondaryBlackHoleEnabled: boolean;
   activeSpotlightIndex: number;
   spotlights: [SpotlightChannelState, SpotlightChannelState, SpotlightChannelState];
@@ -66,6 +69,7 @@ export function createDefaultSimState(): SimulationState {
     mortonEnabled: true,
     backgroundEnabled: true,
     starEnabled: true,
+    accretionDiskEnabled: true,
     secondaryBlackHoleEnabled: false,
     activeSpotlightIndex: 0,
     spotlights: [
@@ -127,6 +131,7 @@ export function attachControls(
   state: SimulationState,
   onToggleSecondaryBh?: (enabled: boolean) => void,
   onToggleStar?: (enabled: boolean) => void,
+  onToggleAccretionDisk?: (enabled: boolean) => void,
 ): { renderPanel: () => void } {
   // ---- 1. Ratón en el canvas: arrastrar para orbitar y rueda para zoom ------
   let dragging = false;
@@ -201,6 +206,16 @@ export function attachControls(
       <button id="btn-star" class="ctrl-btn" type="button"></button>
     </div>
 
+    <div class="ctrl-row">
+      <span class="ctrl-label">Disco acreción</span>
+      <button id="btn-accretion" class="ctrl-btn" type="button"></button>
+    </div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-label">Estadísticas</span>
+      <button id="btn-stats" class="ctrl-btn" type="button"></button>
+    </div>
+
     <div class="ctrl-slider-block">
       <div class="ctrl-slider-head">
         <span class="ctrl-label">Fuentes Spotlight (RGB)</span>
@@ -239,33 +254,6 @@ export function attachControls(
       </div>
       <input id="slider-spot-azim" class="ctrl-slider" type="range" min="0" max="360" step="1" />
     </div>
-
-    <div class="ctrl-slider-block">
-      <div class="ctrl-slider-head">
-        <span class="ctrl-label">Modo de vista</span>
-      </div>
-      <div class="ctrl-seg">
-        <button id="btn-view-0" type="button">Normal</button>
-        <button id="btn-view-1" type="button">Calor RK4</button>
-        <button id="btn-view-2" type="button">Calor BVH</button>
-      </div>
-    </div>
-
-    <div class="ctrl-slider-block">
-      <div class="ctrl-slider-head">
-        <span class="ctrl-label">Factor K (paso adaptativo)</span>
-        <span id="val-step-k" class="ctrl-slider-val"></span>
-      </div>
-      <input id="slider-step-k" class="ctrl-slider" type="range" min="0.015" max="0.25" step="0.005" />
-    </div>
-
-    <div class="ctrl-slider-block">
-      <div class="ctrl-slider-head">
-        <span class="ctrl-label">Máx. pasos RK4</span>
-        <span id="val-max-steps" class="ctrl-slider-val"></span>
-      </div>
-      <input id="slider-max-steps" class="ctrl-slider" type="range" min="100" max="900" step="25" />
-    </div>
   `;
 
   const btnGravity = panelEl.querySelector('#btn-gravity') as HTMLButtonElement;
@@ -273,6 +261,9 @@ export function attachControls(
   const btnBh2 = panelEl.querySelector('#btn-bh2') as HTMLButtonElement;
   const btnBg = panelEl.querySelector('#btn-bg') as HTMLButtonElement;
   const btnStar = panelEl.querySelector('#btn-star') as HTMLButtonElement;
+  const btnAccretion = panelEl.querySelector('#btn-accretion') as HTMLButtonElement;
+  const btnStats = panelEl.querySelector('#btn-stats') as HTMLButtonElement;
+  const statsEl = document.getElementById('stats');
 
   const spotTabs = [
     panelEl.querySelector('#btn-spot-tab-0') as HTMLButtonElement,
@@ -292,16 +283,6 @@ export function attachControls(
   const sliderSpotAzim = panelEl.querySelector('#slider-spot-azim') as HTMLInputElement;
   const valSpotAzim = panelEl.querySelector('#val-spot-azim') as HTMLElement;
 
-  const viewButtons = [
-    panelEl.querySelector('#btn-view-0') as HTMLButtonElement,
-    panelEl.querySelector('#btn-view-1') as HTMLButtonElement,
-    panelEl.querySelector('#btn-view-2') as HTMLButtonElement,
-  ];
-  const sliderStepK = panelEl.querySelector('#slider-step-k') as HTMLInputElement;
-  const valStepK = panelEl.querySelector('#val-step-k') as HTMLElement;
-  const sliderMaxSteps = panelEl.querySelector('#slider-max-steps') as HTMLInputElement;
-  const valMaxSteps = panelEl.querySelector('#val-max-steps') as HTMLElement;
-
   const setToggleStyle = (btn: HTMLButtonElement, active: boolean, textOn: string, textOff: string): void => {
     btn.textContent = active ? textOn : textOff;
     btn.classList.toggle('active', active);
@@ -310,12 +291,20 @@ export function attachControls(
 
   const activeSpot = (): SpotlightChannelState => state.spotlights[state.activeSpotlightIndex];
 
+  const isStatsVisible = (): boolean => {
+    if (!statsEl) return false;
+    return window.getComputedStyle(statsEl).display !== 'none';
+  };
+
   const renderPanel = (): void => {
     setToggleStyle(btnGravity, state.gravityEnabled, 'ON (espacio curvo)', 'OFF (luz recta)');
     setToggleStyle(btnPause, !state.paused, 'Corriendo', 'Pausado');
     setToggleStyle(btnBh2, state.secondaryBlackHoleEnabled, 'ON (activo)', 'OFF (inactivo)');
     setToggleStyle(btnBg, state.backgroundEnabled, 'ON (rejilla/estrellas)', 'OFF (negro)');
     setToggleStyle(btnStar, state.starEnabled, 'ON (activo)', 'OFF (quitado)');
+    setToggleStyle(btnAccretion, state.accretionDiskEnabled, 'ON (activo)', 'OFF (inactivo)');
+    const statsVisible = isStatsVisible();
+    setToggleStyle(btnStats, statsVisible, 'Visible', 'Oculto');
 
     const tabColors = ['#ff5c5c', '#5cff7a', '#5ca8ff'];
     spotTabs.forEach((tab, idx) => {
@@ -344,16 +333,6 @@ export function attachControls(
 
     sliderSpotAzim.value = String(sp.azimuthDeg);
     valSpotAzim.textContent = `${sp.azimuthDeg}°`;
-
-    viewButtons.forEach((b, idx) => {
-      b.classList.toggle('selected', state.viewMode === idx);
-    });
-
-    sliderStepK.value = String(state.stepK);
-    valStepK.textContent = state.stepK.toFixed(3);
-
-    sliderMaxSteps.value = String(state.maxSteps);
-    valMaxSteps.textContent = String(state.maxSteps);
   };
 
   // ---- 3. Eventos de clic en botones y cambio en sliders --------------------
@@ -382,6 +361,24 @@ export function attachControls(
     state.starEnabled = !state.starEnabled;
     onToggleStar?.(state.starEnabled);
     renderPanel();
+  });
+
+  btnAccretion.addEventListener('click', () => {
+    state.accretionDiskEnabled = !state.accretionDiskEnabled;
+    onToggleAccretionDisk?.(state.accretionDiskEnabled);
+    renderPanel();
+  });
+
+  const toggleStats = (): void => {
+    if (statsEl) {
+      const isVisible = isStatsVisible();
+      statsEl.style.display = isVisible ? 'none' : 'block';
+      renderPanel();
+    }
+  };
+
+  btnStats?.addEventListener('click', () => {
+    toggleStats();
   });
 
   spotTabs.forEach((tab, idx) => {
@@ -427,23 +424,6 @@ export function attachControls(
     valSpotAzim.textContent = `${sp.azimuthDeg}°`;
   });
 
-  viewButtons.forEach((b, idx) => {
-    b.addEventListener('click', () => {
-      state.viewMode = idx;
-      renderPanel();
-    });
-  });
-
-  sliderStepK.addEventListener('input', () => {
-    state.stepK = parseFloat(sliderStepK.value);
-    valStepK.textContent = state.stepK.toFixed(3);
-  });
-
-  sliderMaxSteps.addEventListener('input', () => {
-    state.maxSteps = parseInt(sliderMaxSteps.value, 10);
-    valMaxSteps.textContent = String(state.maxSteps);
-  });
-
   // ---- 4. Atajos de teclado sincronizados con los botones y sliders ---------
   window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
@@ -470,9 +450,15 @@ export function attachControls(
     } else if (key === 's') {
       state.starEnabled = !state.starEnabled;
       onToggleStar?.(state.starEnabled);
+    } else if (key === 'd') {
+      state.accretionDiskEnabled = !state.accretionDiskEnabled;
+      onToggleAccretionDisk?.(state.accretionDiskEnabled);
     } else if (key === 'l') {
       const sp = activeSpot();
       sp.enabled = !sp.enabled;
+    } else if (key === 'p') {
+      toggleStats();
+      return;
     } else {
       return;
     }
