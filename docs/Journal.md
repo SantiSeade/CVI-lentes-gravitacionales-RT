@@ -34,5 +34,11 @@ En la clase se discutieron los siguientes puntos de mejora:
 - Diferencias mejor las fuentes de luz y planetas. Posiblemente hacer las fuentes de luz un cilindro. 
 - Disco de acreción.
 - Preguntarle a un profesor.
-- Mostrar defor
 
+## Nov 23
+
+Se hizo unaversión para mostrar en un CBU del proyecto. El principal cambio que se hzo fue incluir un disco de acreción que actúa cómo fuente de luz. Este cambio es extremadamente útil para ver los efectos de la gravedad sobre la luz. Considero que realmente contribuye mucho al proyecto. 
+
+Estado del proyecto: 
+
+<img width="1911" height="832" alt="image" src="https://github.com/user-attachments/assets/12529146-e279-48dc-8741-be649e68950c" />
