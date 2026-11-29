@@ -12,7 +12,6 @@
 //    Botón Tiempo (Esp.)   Pausar / reanudar el tiempo de la escena
 //    Botón 2.º BH (2)      Activar / desactivar el 2.º agujero negro en órbita
 //    Botón Fondo (F)       Mostrar / ocultar rejilla y estrellas de fondo
-//    Botón Sol (S)         Poner / quitar el Sol (estrella emisiva)
 //    Botón Disco (D)       Activar / desactivar disco de acreción
 //    Botón Texturas (T)    Mostrar / ocultar texturas de los planetas
 //    Botón Stats (P)       Mostrar / ocultar estadísticas de rendimiento
@@ -48,7 +47,6 @@ export interface SimulationState {
   bvhEnabled: boolean;
   mortonEnabled: boolean;
   backgroundEnabled: boolean;
-  starEnabled: boolean;
   accretionDiskEnabled: boolean;
   planetTexturesEnabled: boolean;
   secondaryBlackHoleEnabled: boolean;
@@ -70,7 +68,6 @@ export function createDefaultSimState(): SimulationState {
     bvhEnabled: true,
     mortonEnabled: true,
     backgroundEnabled: true,
-    starEnabled: true,
     accretionDiskEnabled: true,
     planetTexturesEnabled: true,
     secondaryBlackHoleEnabled: false,
@@ -133,7 +130,6 @@ export function attachControls(
   camera: OrbitCamera,
   state: SimulationState,
   onToggleSecondaryBh?: (enabled: boolean) => void,
-  onToggleStar?: (enabled: boolean) => void,
   onToggleAccretionDisk?: (enabled: boolean) => void,
 ): { renderPanel: () => void } {
   // ---- 1. Ratón en el canvas: arrastrar para orbitar y rueda para zoom ------
@@ -205,11 +201,6 @@ export function attachControls(
     </div>
 
     <div class="ctrl-row">
-      <span class="ctrl-label">Sol (estrella)</span>
-      <button id="btn-star" class="ctrl-btn" type="button"></button>
-    </div>
-
-    <div class="ctrl-row">
       <span class="ctrl-label">Disco acreción</span>
       <button id="btn-accretion" class="ctrl-btn" type="button"></button>
     </div>
@@ -268,7 +259,6 @@ export function attachControls(
   const btnPause = panelEl.querySelector('#btn-pause') as HTMLButtonElement;
   const btnBh2 = panelEl.querySelector('#btn-bh2') as HTMLButtonElement;
   const btnBg = panelEl.querySelector('#btn-bg') as HTMLButtonElement;
-  const btnStar = panelEl.querySelector('#btn-star') as HTMLButtonElement;
   const btnAccretion = panelEl.querySelector('#btn-accretion') as HTMLButtonElement;
   const btnTextures = panelEl.querySelector('#btn-textures') as HTMLButtonElement;
   const btnStats = panelEl.querySelector('#btn-stats') as HTMLButtonElement;
@@ -310,7 +300,6 @@ export function attachControls(
     setToggleStyle(btnPause, !state.paused, 'Corriendo', 'Pausado');
     setToggleStyle(btnBh2, state.secondaryBlackHoleEnabled, 'ON (activo)', 'OFF (inactivo)');
     setToggleStyle(btnBg, state.backgroundEnabled, 'ON (rejilla/estrellas)', 'OFF (negro)');
-    setToggleStyle(btnStar, state.starEnabled, 'ON (activo)', 'OFF (quitado)');
     setToggleStyle(btnAccretion, state.accretionDiskEnabled, 'ON (activo)', 'OFF (inactivo)');
     setToggleStyle(btnTextures, state.planetTexturesEnabled, 'ON (activo)', 'OFF (blancos)');
     const statsVisible = isStatsVisible();
@@ -364,12 +353,6 @@ export function attachControls(
 
   btnBg.addEventListener('click', () => {
     state.backgroundEnabled = !state.backgroundEnabled;
-    renderPanel();
-  });
-
-  btnStar.addEventListener('click', () => {
-    state.starEnabled = !state.starEnabled;
-    onToggleStar?.(state.starEnabled);
     renderPanel();
   });
 
@@ -462,9 +445,6 @@ export function attachControls(
       onToggleSecondaryBh?.(state.secondaryBlackHoleEnabled);
     } else if (key === 'f') {
       state.backgroundEnabled = !state.backgroundEnabled;
-    } else if (key === 's') {
-      state.starEnabled = !state.starEnabled;
-      onToggleStar?.(state.starEnabled);
     } else if (key === 'd') {
       state.accretionDiskEnabled = !state.accretionDiskEnabled;
       onToggleAccretionDisk?.(state.accretionDiskEnabled);

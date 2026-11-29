@@ -27,8 +27,6 @@ import { Orbit, SceneGraph, SceneNode, Spin } from './sceneGraph';
 
 export interface SolarSystemScene {
   graph: SceneGraph;
-  /** Nodo de la estrella emisiva (para consultar su posición de mundo y usarla como luz puntual). */
-  starNode: SceneNode;
   /** Nodos indicadores visuales de las 3 fuentes spotlight (R, G, B; comparten la misma malla). */
   spotlightNodes: [SceneNode, SceneNode, SceneNode];
   /** Nodo del segundo agujero negro (se puede activar/desactivar en tiempo de ejecución). */
@@ -76,31 +74,6 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     }),
   );
   secondaryBlackHoleNode.enabled = opts.enableSecondaryBlackHole ?? false;
-
-  // ---- Estrella emisiva (fuente de luz puntual) -----------------------------
-  const matStar = graph.addMaterial({
-    name: 'star-emissive',
-    baseColor: [1.0, 0.92, 0.65],
-    secondaryColor: [1.0, 0.65, 0.25],
-    pattern: PATTERN_NOISE,
-    patternScale: 4.0,
-    emission: [1.0, 0.88, 0.55],
-    emissionStrength: 1.35,
-  });
-
-  const starPivot = graph.root.addChild(
-    new SceneNode('star-pivot', {
-      animators: [new Orbit(65.0, 140.0, 0.12, 0.9)],
-    }),
-  );
-  const starNode = starPivot.addChild(
-    new SceneNode('helios-star', {
-      scale: 6.5,
-      meshId: sphereMeshId,
-      materialId: matStar,
-      animators: [new Spin(25.0)],
-    }),
-  );
 
   // ---- Helper: crea pivote orbital + cuerpo escalado con giro ---------------
   const addBody = (
@@ -294,7 +267,6 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
 
   return {
     graph,
-    starNode,
     spotlightNodes,
     secondaryBlackHoleNode,
     accretionDiskNode,

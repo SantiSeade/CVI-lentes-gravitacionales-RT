@@ -71,9 +71,9 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
     scene.graph.update(12.3);
     const instances = scene.graph.collectInstances();
 
-    // Estrella + 6 planetas + 3 lunas = 10 instancias, pero solo 1 malla en GPU.
+    // 6 planetas + 3 lunas = 9 instancias, pero solo 1 malla en GPU.
     expect(scene.graph.meshes.length).toBe(1);
-    expect(instances.length).toBe(10);
+    expect(instances.length).toBe(9);
     for (const inst of instances) {
       expect(inst.meshId).toBe(0);
       const prod = mat4.multiply(mat4.create(), inst.worldFromLocal, inst.localFromWorld);
@@ -91,12 +91,12 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
 
     scene.graph.update(0);
     const instancesOn = scene.graph.collectInstances();
-    expect(instancesOn.length).toBe(11); // 10 cuerpos celestes + 1 disco de acreción
+    expect(instancesOn.length).toBe(10); // 9 cuerpos celestes + 1 disco de acreción
 
     // Al apagarlo, se excluye de las instancias
     scene.accretionDiskNode!.enabled = false;
     const instancesOff = scene.graph.collectInstances();
-    expect(instancesOff.length).toBe(10);
+    expect(instancesOff.length).toBe(9);
   });
 });
 

@@ -95,9 +95,6 @@ async function main(): Promise<void> {
       solar.secondaryBlackHoleNode.enabled = enabled;
     },
     (enabled) => {
-      solar.starNode.enabled = enabled;
-    },
-    (enabled) => {
       if (solar.accretionDiskNode) {
         solar.accretionDiskNode.enabled = enabled;
       }
@@ -147,7 +144,6 @@ async function main(): Promise<void> {
     solar.graph.update(simTime);
     const instances = solar.graph.collectInstances();
     const blackHoles = solar.graph.collectBlackHoles();
-    const starPos = solar.starNode.worldPosition();
     const camBasis = camera.computeBasis();
 
     // 2. Reconstruir TLAS y subir únicamente los buffers dinámicos.
@@ -159,14 +155,14 @@ async function main(): Promise<void> {
       canvasHeight: canvas.height,
       time: simTime,
       escapeRadius: solar.escapeRadius,
-      lightPos: starPos,
+      lightPos: [0, 0, 0],
       lightColor: [1.0, 0.95, 0.85],
       ambient: 0.14,
       gravityEnabled: simState.gravityEnabled,
       bvhEnabled: simState.bvhEnabled,
       mortonEnabled: simState.mortonEnabled,
       backgroundEnabled: simState.backgroundEnabled,
-      starEnabled: simState.starEnabled,
+      starEnabled: false,
       accretionDiskEnabled: simState.accretionDiskEnabled,
       planetTexturesEnabled: simState.planetTexturesEnabled,
       spotlights: spotInputs,
