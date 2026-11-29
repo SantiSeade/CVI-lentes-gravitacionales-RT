@@ -11,8 +11,10 @@
 import { mat4, vec3 } from 'gl-matrix';
 import { describe, expect, it } from 'vitest';
 import { createIcosphere } from '../src/geometry/primitives';
+import { OrbitCamera } from '../src/scene/camera';
 import { Orbit, SceneGraph, SceneNode, Spin } from '../src/scene/sceneGraph';
 import { createSolarSystem } from '../src/scene/solarSystem';
+import { applyPreset, createDefaultSimState } from '../src/ui/controls';
 
 describe('Geometría: icosfera (primitives.ts)', () => {
   it('produce exactamente 20·4^s triángulos y todos los vértices tienen radio 1', () => {
@@ -108,6 +110,30 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
     expect(instances.length).toBe(10);
     const spotInst = instances.find((i) => i.name === 'spotlight-emitter-R');
     expect(spotInst?.meshId).toBe(1);
+  });
+
+  it('aplica presets de demostración alineando cámara, luces y toggles de escena', () => {
+    const cam = new OrbitCamera();
+    const state = createDefaultSimState();
+    let bh2 = false;
+    let disk = true;
+
+    applyPreset('einstein', cam, state, (v) => { bh2 = v; }, (v) => { disk = v; });
+    expect(cam.azimuth).toBe(0);
+    expect(cam.elevation).toBe(0);
+    expect(state.spotlights[0].enabled).toBe(true);
+    expect(state.spotlights[0].azimuthDeg).toBe(180);
+    expect(disk).toBe(false);
+    expect(bh2).toBe(false);
+
+    applyPreset('rgb', cam, state, (v) => { bh2 = v; }, (v) => { disk = v; });
+    expect(state.planetTexturesEnabled).toBe(false);
+    expect(state.spotlights.every((s) => s.enabled)).toBe(true);
+
+    applyPreset('binary', cam, state, (v) => { bh2 = v; }, (v) => { disk = v; });
+    expect(bh2).toBe(true);
+    expect(disk).toBe(true);
+    expect(state.spotlights.every((s) => !s.enabled)).toBe(true);
   });
 });
 
