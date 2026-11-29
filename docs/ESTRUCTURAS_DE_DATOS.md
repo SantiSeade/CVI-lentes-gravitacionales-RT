@@ -9,7 +9,7 @@ Este documento detalla las tres estructuras de datos centrales del proyecto, el 
 ### 1.1 Problema que resuelve
 
 - **Jerarquía de movimiento:** en un sistema planetario, las lunas orbitan a sus planetas mientras estos orbitan alrededor del agujero negro. El grafo de escena calcula cada matriz de mundo como $M_{\text{mundo}}(\text{hijo}) = M_{\text{mundo}}(\text{padre}) \cdot M_{\text{local}}(\text{hijo})$.
-- **Ahorro de memoria por instanciación:** la estrella, los 6 planetas y las 3 lunas (10 objetos esféricos) comparten **una única malla de icosfera** (`meshId = 0`, 5 120 triángulos). La geometría y su BLAS se suben a la GPU **una sola vez**; cada nuevo cuerpo solo cuesta **144 bytes** en el buffer de instancias.
+- **Ahorro de memoria por instanciación:** los 6 planetas y las 3 lunas (9 cuerpos esféricos) comparten **una única malla de icosfera** (`meshId = 0`, `s = 3` → 1 280 triángulos). De forma análoga, los 3 proyectores spotlight RGB comparten una única malla cilíndrica (`16` sectores) y el disco de acreción usa su propia malla anular cerrada (`8 × 40` → 1 440 triángulos). Cada malla única y su BLAS se suben a la GPU **una sola vez**; cada instancia adicional solo cuesta **144 bytes** en el buffer de instancias.
 
 ### 1.2 Layout de `Vertex` (Indexed Face Set, 32 bytes, alineamiento 16 B)
 
@@ -55,7 +55,7 @@ Permite almacenar varias mallas distintas concatenadas en los mismos buffers glo
 
 ### 2.2 Cómo medir su beneficio
 
-- Pulsa la tecla **`M`** en tiempo de ejecución para alternar entre indexación **Morton 2D (orden Z)** e indexación **lineal por filas** y compara los `FPS` y `ms/frame` en el panel superior izquierdo.
+- Activa primero el panel de estadísticas con la tecla **`P`** (o el botón **Estadísticas** del panel derecho, oculto por defecto), luego pulsa la tecla **`M`** en tiempo de ejecución para alternar entre indexación **Morton 2D (orden Z)** e indexación **lineal por filas** y compara los `FPS` y `ms/frame`.
 
 ---
 
@@ -63,11 +63,11 @@ Permite almacenar varias mallas distintas concatenadas en los mismos buffers glo
 
 ### 3.1 Problema que resuelve
 
-Cada rayo curvo se descompone en hasta `MAX_STEPS = 450` micro-segmentos rectos. Con 10 instancias de 5 120 triángulos (51 200 triángulos en escena), probar cada micro-segmento por fuerza bruta requeriría hasta $450 \times 51\,200 \approx 2.3 \times 10^7$ pruebas rayo-triángulo **por píxel**.
+Cada rayo curvo se descompone en hasta `MAX_STEPS = 450` micro-segmentos rectos. Con 9 cuerpos celestes (1 280 triángulos cada uno), el disco de acreción (1 440 triángulos) y hasta 3 proyectores spotlight cilíndricos (~12 960–13 152 triángulos activos en escena), probar cada micro-segmento por fuerza bruta requeriría hasta ~5.9 millones de pruebas rayo-triángulo **por píxel**.
 
-El BVH de dos niveles reduce esa búsqueda a dos árboles binarios:
-1. **TLAS (Top-Level Acceleration Structure, dinámico):** construido cada fotograma en CPU sobre las AABB de mundo de las 10 instancias (~19 nodos).
-2. **BLAS (Bottom-Level Acceleration Structure, estático):** construido una sola vez sobre los 5 120 triángulos de la icosfera (~5 119 nodos con hojas de hasta 2 triángulos).
+El BVH de dos niveles reduce esa búsqueda a dos árboles binarios, más un descarte temprano sin divisiones contra la caja raíz del TLAS (`tlas_nodes[0]`):
+1. **TLAS (Top-Level Acceleration Structure, dinámico):** construido cada fotograma en CPU sobre las AABB de mundo de las instancias activas (~19–25 nodos). Si un micro-segmento queda fuera de `tlas_nodes[0]`, se descarta antes de asignar pila o dividir por la dirección.
+2. **BLAS (Bottom-Level Acceleration Structure, estático):** construido una sola vez por cada malla única (icosfera, disco de acreción y cilindro spotlight) con hojas compactas ordenadas por código de Morton 3D.
 
 ### 3.2 Layout de `BvhNode` (32 bytes, alineamiento 16 B)
 

@@ -264,3 +264,5 @@ RK4 cuesta 4 veces más por paso que Euler, pero su error disminuye muchísimo m
 - Cada paso actualiza **posición y velocidad** del fotón, y el resultado es una **cadena de segmentos rectos** que se prueban contra la geometría 3D.
 - El **paso adaptativo** acorta `dt` cerca del agujero negro y lo alarga en el espacio plano, para gastar el cómputo donde importa.
 - En el proyecto final, RK4 seguirá siendo el motor de la trayectoria. Lo que cambiará es **qué se prueba contra cada segmento**: de una esfera a un BVH de mallas de triángulos.
+
+> **Nota (versión final del proyecto):** Este documento describe el *Proof of Concept* inicial. En la implementación final (`src/shaders/geodesic.wgsl`, `trace.wgsl` e `intersect.wgsl`) se extendió este esquema con renormalización de $\mathbf{V}$, superposición multi-agujero negro, optimización con `inverseSqrt`, radio de escape `280`, disco de acreción luminoso e intersección acelerada por BVH de dos niveles (TLAS + BLAS). Consulta [`docs/FISICA_E_INTEGRADORES.md`](./FISICA_E_INTEGRADORES.md) y [`docs/ARQUITECTURA.md`](./ARQUITECTURA.md) para el detalle actualizado.
