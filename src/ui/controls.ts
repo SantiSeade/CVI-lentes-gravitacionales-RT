@@ -8,27 +8,28 @@
 //    --------------------------------------------------------------------------
 //    Arrastrar ratón       Orbitar la cámara alrededor del agujero negro
 //    Rueda del ratón       Acercar / alejar la cámara
+//    Presets               Estándar · Anillo Einstein · Arcos RGB · Binario + Disco
 //    Botón Gravedad (G)    Gravedad ON / OFF (luz curva vs luz recta)
 //    Botón Tiempo (Esp.)   Pausar / reanudar el tiempo de la escena
 //    Botón 2.º BH (2)      Activar / desactivar el 2.º agujero negro en órbita
 //    Botón Fondo (F)       Mostrar / ocultar rejilla y estrellas de fondo
-//    Botón Sol (S)         Poner / quitar el Sol (estrella emisiva)
 //    Botón Disco (D)       Activar / desactivar disco de acreción
+//    Botón Texturas (T)    Mostrar / ocultar texturas de los planetas
 //    Botón Stats (P)       Mostrar / ocultar estadísticas de rendimiento
-//    Pestañas R / G / B    Seleccionar una de las 3 fuentes spotlight (RGB)
+//    Desplegable Spotlights (R / G / B):
 //      └─ Estado (L)       Encender / apagar la fuente seleccionada
 //      └─ Emisión          Alternar entre Cono y Rayos paralelos
 //      └─ Cantidad de luz  Intensidad emitida por esa fuente (0.0 .. 4.0)
 //      └─ Ángulo del cono  Apertura del cono (5° .. 65°)
 //      └─ Ángulo plano     Elevación respecto al plano XZ (-85° .. 85°)
 //      └─ Rotación BH      Ángulo alrededor del agujero negro (0° .. 360°)
-//    Botones Vista (H)     Normal / Mapa de calor RK4 / Mapa de calor BVH
-//    Slider Factor K       Ajustar factor K del paso adaptativo (0.015 .. 0.250)
-//    Slider Máx. pasos     Ajustar MAX_STEPS del integrador (100 .. 900)
+//    Atajos técnicos       B (BVH) · M (Morton) · H (Vista calor) · [ / ] (Factor K)
 // =============================================================================
 import type { Vec3 } from '../geometry/mesh';
 import { VIEW_HEAT_BVH, VIEW_HEAT_STEPS, VIEW_NORMAL } from '../gpu/layouts';
 import type { OrbitCamera } from '../scene/camera';
+
+export type PresetId = 'default' | 'einstein' | 'rgb' | 'binary';
 
 export interface SpotlightChannelState {
   readonly label: string;
@@ -47,9 +48,10 @@ export interface SimulationState {
   bvhEnabled: boolean;
   mortonEnabled: boolean;
   backgroundEnabled: boolean;
-  starEnabled: boolean;
   accretionDiskEnabled: boolean;
+  planetTexturesEnabled: boolean;
   secondaryBlackHoleEnabled: boolean;
+  activePreset: PresetId | null;
   activeSpotlightIndex: number;
   spotlights: [SpotlightChannelState, SpotlightChannelState, SpotlightChannelState];
   viewMode: number;
@@ -68,9 +70,10 @@ export function createDefaultSimState(): SimulationState {
     bvhEnabled: true,
     mortonEnabled: true,
     backgroundEnabled: true,
-    starEnabled: true,
     accretionDiskEnabled: true,
+    planetTexturesEnabled: true,
     secondaryBlackHoleEnabled: false,
+    activePreset: 'default',
     activeSpotlightIndex: 0,
     spotlights: [
       {
@@ -124,14 +127,130 @@ export function viewModeLabel(mode: number): string {
   }
 }
 
+/** Aplica una configuración predeterminada de escena, cámara y luces. */
+export function applyPreset(
+  preset: PresetId,
+  camera: OrbitCamera,
+  state: SimulationState,
+  onToggleSecondaryBh?: (enabled: boolean) => void,
+  onToggleAccretionDisk?: (enabled: boolean) => void,
+  getSecondaryBlackHolePos?: () => Vec3,
+  isDirBlocked?: (dir: Vec3, maxDist: number) => boolean,
+): void {
+  const defaults = createDefaultSimState();
+  state.spotlights.forEach((sp, idx) => {
+    const def = defaults.spotlights[idx];
+    sp.enabled = def.enabled;
+    sp.parallel = def.parallel;
+    sp.intensity = def.intensity;
+    sp.angleDeg = def.angleDeg;
+    sp.elevationDeg = def.elevationDeg;
+    sp.azimuthDeg = def.azimuthDeg;
+  });
+
+  camera.target = [0, 0, 0];
+  state.paused = false;
+  state.gravityEnabled = true;
+  state.activePreset = preset;
+
+  if (preset === 'default') {
+    camera.azimuth = 0.25;
+    camera.elevation = 0.22;
+    camera.distance = 85;
+    state.backgroundEnabled = true;
+    state.accretionDiskEnabled = true;
+    state.planetTexturesEnabled = true;
+    state.secondaryBlackHoleEnabled = false;
+  } else if (preset === 'einstein') {
+    camera.azimuth = 0;
+    camera.elevation = 0;
+    camera.distance = 60;
+    state.backgroundEnabled = false;
+    state.accretionDiskEnabled = false;
+    state.planetTexturesEnabled = true;
+    state.secondaryBlackHoleEnabled = false;
+    state.activeSpotlightIndex = 0;
+    Object.assign(state.spotlights[0], {
+      enabled: true,
+      parallel: false,
+      intensity: 3.2,
+      angleDeg: 35,
+      elevationDeg: 0,
+      azimuthDeg: 180,
+    });
+  } else if (preset === 'rgb') {
+    camera.azimuth = 0.35;
+    camera.elevation = 0.22;
+    camera.distance = 75;
+    state.backgroundEnabled = false;
+    state.accretionDiskEnabled = false;
+    state.planetTexturesEnabled = false;
+    state.secondaryBlackHoleEnabled = false;
+    Object.assign(state.spotlights[0], {
+      enabled: true,
+      parallel: false,
+      intensity: 2.6,
+      angleDeg: 35,
+      elevationDeg: -14,
+      azimuthDeg: 195,
+    });
+    Object.assign(state.spotlights[1], {
+      enabled: true,
+      parallel: false,
+      intensity: 2.6,
+      angleDeg: 35,
+      elevationDeg: -10,
+      azimuthDeg: 205,
+    });
+    Object.assign(state.spotlights[2], {
+      enabled: true,
+      parallel: false,
+      intensity: 2.6,
+      angleDeg: 35,
+      elevationDeg: -18,
+      azimuthDeg: 185,
+    });
+  } else if (preset === 'binary') {
+    state.backgroundEnabled = true;
+    state.accretionDiskEnabled = true;
+    state.planetTexturesEnabled = true;
+    state.secondaryBlackHoleEnabled = true;
+    state.paused = true;
+    camera.distance = 25;
+  }
+
+  onToggleSecondaryBh?.(state.secondaryBlackHoleEnabled);
+  onToggleAccretionDisk?.(state.accretionDiskEnabled);
+
+  if (preset === 'binary') {
+    const bh2Pos = getSecondaryBlackHolePos?.() ?? [
+      12 * Math.cos(Math.PI * 0.75),
+      0,
+      12 * Math.sin(Math.PI * 0.75),
+    ];
+    const len = Math.hypot(bh2Pos[0], bh2Pos[1], bh2Pos[2]) || 1;
+    let ux = bh2Pos[0] / len;
+    let uy = bh2Pos[1] / len;
+    let uz = bh2Pos[2] / len;
+    if (isDirBlocked?.([ux, uy, uz], camera.distance)) {
+      ux = -ux;
+      uy = -uy;
+      uz = -uz;
+    }
+    camera.elevation = Math.asin(Math.max(-1, Math.min(1, uy)));
+    camera.azimuth = Math.atan2(ux, -uz);
+  }
+}
+
 export function attachControls(
   canvas: HTMLCanvasElement,
   panelEl: HTMLElement,
   camera: OrbitCamera,
   state: SimulationState,
   onToggleSecondaryBh?: (enabled: boolean) => void,
-  onToggleStar?: (enabled: boolean) => void,
   onToggleAccretionDisk?: (enabled: boolean) => void,
+  getSecondaryBlackHolePos?: () => Vec3,
+  isDirBlocked?: (dir: Vec3, maxDist: number) => boolean,
 ): { renderPanel: () => void } {
   // ---- 1. Ratón en el canvas: arrastrar para orbitar y rueda para zoom ------
   let dragging = false;
@@ -181,6 +300,18 @@ export function attachControls(
     <h3>Controles y depuración</h3>
     <div class="ctrl-hint">Cámara: arrastrar ratón para orbitar · rueda para zoom</div>
 
+    <div class="ctrl-slider-block" style="margin-top: 6px; margin-bottom: 8px;">
+      <div class="ctrl-slider-head">
+        <span class="ctrl-label">Escenas rápidas (Presets)</span>
+      </div>
+      <div class="ctrl-seg ctrl-presets">
+        <button id="btn-preset-default" type="button">Estándar</button>
+        <button id="btn-preset-einstein" type="button">Anillo Einstein</button>
+        <button id="btn-preset-rgb" type="button">Arcos RGB</button>
+        <button id="btn-preset-binary" type="button">Binario + Disco</button>
+      </div>
+    </div>
+
     <div class="ctrl-row">
       <span class="ctrl-label">Gravedad</span>
       <button id="btn-gravity" class="ctrl-btn" type="button"></button>
@@ -202,13 +333,13 @@ export function attachControls(
     </div>
 
     <div class="ctrl-row">
-      <span class="ctrl-label">Sol (estrella)</span>
-      <button id="btn-star" class="ctrl-btn" type="button"></button>
+      <span class="ctrl-label">Disco acreción</span>
+      <button id="btn-accretion" class="ctrl-btn" type="button"></button>
     </div>
 
     <div class="ctrl-row">
-      <span class="ctrl-label">Disco acreción</span>
-      <button id="btn-accretion" class="ctrl-btn" type="button"></button>
+      <span class="ctrl-label">Texturas planetas</span>
+      <button id="btn-textures" class="ctrl-btn" type="button"></button>
     </div>
 
     <div class="ctrl-row">
@@ -216,10 +347,11 @@ export function attachControls(
       <button id="btn-stats" class="ctrl-btn" type="button"></button>
     </div>
 
-    <div class="ctrl-slider-block">
-      <div class="ctrl-slider-head">
+    <details id="spot-details" class="ctrl-slider-block">
+      <summary class="ctrl-slider-head ctrl-summary">
         <span class="ctrl-label">Fuentes Spotlight (RGB)</span>
-      </div>
+        <span id="spot-arrow" class="ctrl-hint" style="margin: 0; font-size: 13px;">▸</span>
+      </summary>
       <div class="ctrl-seg">
         <button id="btn-spot-tab-0" type="button"></button>
         <button id="btn-spot-tab-1" type="button"></button>
@@ -253,17 +385,30 @@ export function attachControls(
         <span id="val-spot-azim" class="ctrl-slider-val"></span>
       </div>
       <input id="slider-spot-azim" class="ctrl-slider" type="range" min="0" max="360" step="1" />
-    </div>
+    </details>
   `;
 
   const btnGravity = panelEl.querySelector('#btn-gravity') as HTMLButtonElement;
   const btnPause = panelEl.querySelector('#btn-pause') as HTMLButtonElement;
   const btnBh2 = panelEl.querySelector('#btn-bh2') as HTMLButtonElement;
   const btnBg = panelEl.querySelector('#btn-bg') as HTMLButtonElement;
-  const btnStar = panelEl.querySelector('#btn-star') as HTMLButtonElement;
   const btnAccretion = panelEl.querySelector('#btn-accretion') as HTMLButtonElement;
+  const btnTextures = panelEl.querySelector('#btn-textures') as HTMLButtonElement;
   const btnStats = panelEl.querySelector('#btn-stats') as HTMLButtonElement;
   const statsEl = document.getElementById('stats');
+  const spotDetails = panelEl.querySelector('#spot-details') as HTMLDetailsElement;
+  const spotArrow = panelEl.querySelector('#spot-arrow') as HTMLElement;
+
+  const presetButtons: { id: PresetId; btn: HTMLButtonElement }[] = [
+    { id: 'default', btn: panelEl.querySelector('#btn-preset-default') as HTMLButtonElement },
+    { id: 'einstein', btn: panelEl.querySelector('#btn-preset-einstein') as HTMLButtonElement },
+    { id: 'rgb', btn: panelEl.querySelector('#btn-preset-rgb') as HTMLButtonElement },
+    { id: 'binary', btn: panelEl.querySelector('#btn-preset-binary') as HTMLButtonElement },
+  ];
+
+  spotDetails.addEventListener('toggle', () => {
+    spotArrow.textContent = spotDetails.open ? '▴' : '▸';
+  });
 
   const spotTabs = [
     panelEl.querySelector('#btn-spot-tab-0') as HTMLButtonElement,
@@ -297,12 +442,15 @@ export function attachControls(
   };
 
   const renderPanel = (): void => {
+    presetButtons.forEach(({ id, btn }) => {
+      btn.classList.toggle('selected', state.activePreset === id);
+    });
     setToggleStyle(btnGravity, state.gravityEnabled, 'ON (espacio curvo)', 'OFF (luz recta)');
     setToggleStyle(btnPause, !state.paused, 'Corriendo', 'Pausado');
     setToggleStyle(btnBh2, state.secondaryBlackHoleEnabled, 'ON (activo)', 'OFF (inactivo)');
     setToggleStyle(btnBg, state.backgroundEnabled, 'ON (rejilla/estrellas)', 'OFF (negro)');
-    setToggleStyle(btnStar, state.starEnabled, 'ON (activo)', 'OFF (quitado)');
     setToggleStyle(btnAccretion, state.accretionDiskEnabled, 'ON (activo)', 'OFF (inactivo)');
+    setToggleStyle(btnTextures, state.planetTexturesEnabled, 'ON (activo)', 'OFF (blancos)');
     const statsVisible = isStatsVisible();
     setToggleStyle(btnStats, statsVisible, 'Visible', 'Oculto');
 
@@ -336,6 +484,13 @@ export function attachControls(
   };
 
   // ---- 3. Eventos de clic en botones y cambio en sliders --------------------
+  presetButtons.forEach(({ id, btn }) => {
+    btn.addEventListener('click', () => {
+      applyPreset(id, camera, state, onToggleSecondaryBh, onToggleAccretionDisk, getSecondaryBlackHolePos, isDirBlocked);
+      renderPanel();
+    });
+  });
+
   btnGravity.addEventListener('click', () => {
     state.gravityEnabled = !state.gravityEnabled;
     renderPanel();
@@ -357,15 +512,14 @@ export function attachControls(
     renderPanel();
   });
 
-  btnStar.addEventListener('click', () => {
-    state.starEnabled = !state.starEnabled;
-    onToggleStar?.(state.starEnabled);
-    renderPanel();
-  });
-
   btnAccretion.addEventListener('click', () => {
     state.accretionDiskEnabled = !state.accretionDiskEnabled;
     onToggleAccretionDisk?.(state.accretionDiskEnabled);
+    renderPanel();
+  });
+
+  btnTextures.addEventListener('click', () => {
+    state.planetTexturesEnabled = !state.planetTexturesEnabled;
     renderPanel();
   });
 
@@ -447,12 +601,11 @@ export function attachControls(
       onToggleSecondaryBh?.(state.secondaryBlackHoleEnabled);
     } else if (key === 'f') {
       state.backgroundEnabled = !state.backgroundEnabled;
-    } else if (key === 's') {
-      state.starEnabled = !state.starEnabled;
-      onToggleStar?.(state.starEnabled);
     } else if (key === 'd') {
       state.accretionDiskEnabled = !state.accretionDiskEnabled;
       onToggleAccretionDisk?.(state.accretionDiskEnabled);
+    } else if (key === 't') {
+      state.planetTexturesEnabled = !state.planetTexturesEnabled;
     } else if (key === 'l') {
       const sp = activeSpot();
       sp.enabled = !sp.enabled;

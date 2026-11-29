@@ -28,6 +28,7 @@ const FLAG_MORTON: u32 = 4u;
 const FLAG_BACKGROUND: u32 = 8u;
 const FLAG_STAR_LIGHT: u32 = 16u;
 const FLAG_ACCRETION_DISK: u32 = 32u;
+const FLAG_PLANET_TEXTURES: u32 = 64u;
 
 // Bits del campo `flags` de cada SpotLight.
 const SPOT_FLAG_ENABLED: u32 = 1u;

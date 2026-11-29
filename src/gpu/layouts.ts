@@ -48,6 +48,7 @@ export const FLAG_MORTON = 4;
 export const FLAG_BACKGROUND = 8;
 export const FLAG_STAR_LIGHT = 16;
 export const FLAG_ACCRETION_DISK = 32;
+export const FLAG_PLANET_TEXTURES = 64;
 
 /** Bits del campo `flags` de cada SpotLight. */
 export const SPOT_FLAG_ENABLED = 1;

@@ -8,28 +8,27 @@
 //      - 1 agujero negro principal en el origen (rs = 1.0).
 //      - 1 segundo agujero negro compañero opcional en órbita (rs = 0.45),
 //        para demostrar la aproximación multi-agujero negro de la sección 5.
-//      - 1 estrella emisiva que ilumina la escena (y cuya luz también se curva).
-//      - 6 planetas con radios entre 2.2 y 12 unidades, órbitas entre 18 y 210
+//      - 1 disco de acreción opcional alrededor del agujero negro principal
+//        (emisor incandescente y fuente de luz para los planetas).
+//      - 6 planetas con radios entre 2.2 y 11.5 unidades, órbitas entre 18 y 210
 //        unidades, distintas inclinaciones, velocidades y patrones procedurales.
 //      - 3 lunas en jerarquía de tres niveles (raíz → pivote planeta → pivote
 //        luna → cuerpo luna), que heredan automáticamente la órbita del planeta.
+//      - 3 emisores spotlight RGB (esféricos o cilíndricos, apagados por defecto).
 //
-//    TODOS los cuerpos esféricos (estrella, 6 planetas y 3 lunas = 10 instancias)
-//    comparten UNA SOLA malla `Mesh` (icosfera subdividida). Esa malla se sube
-//    una única vez a la GPU.
+//    Todos los planetas y lunas (9 instancias) comparten UNA sola malla de
+//    icosfera subida una única vez a la GPU mediante instanciación.
 //
 //  TODO(ext): añadir cinturón de asteroides instanciado (cientos de instancias
 //  compartiendo una malla irregular) y naves cargadas desde `.obj`.
 // =============================================================================
-import { createAccretionDiskMesh, createIcosphere } from '../geometry/primitives';
+import { createAccretionDiskMesh, createCylinderMesh, createIcosphere } from '../geometry/primitives';
 import { PATTERN_ACCRETION_DISK, PATTERN_BANDS, PATTERN_NOISE, PATTERN_NONE, PATTERN_SPOTLIGHT } from './instances';
 import { Orbit, SceneGraph, SceneNode, Spin } from './sceneGraph';
 
 export interface SolarSystemScene {
   graph: SceneGraph;
-  /** Nodo de la estrella emisiva (para consultar su posición de mundo y usarla como luz puntual). */
-  starNode: SceneNode;
-  /** Nodos indicadores visuales de las 3 fuentes spotlight (R, G, B; comparten la misma malla). */
+  /** Nodos indicadores visuales de las 3 fuentes spotlight (R, G, B). */
   spotlightNodes: [SceneNode, SceneNode, SceneNode];
   /** Nodo del segundo agujero negro (se puede activar/desactivar en tiempo de ejecución). */
   secondaryBlackHoleNode: SceneNode;
@@ -46,6 +45,8 @@ export interface SolarSystemOptions {
   enableSecondaryBlackHole?: boolean;
   /** Si true, añade el disco de acreción alrededor del agujero negro principal. */
   enableAccretionDisk?: boolean;
+  /** Geometría de los indicadores de spotlight ('sphere' por defecto para compatibilidad de pruebas). */
+  spotlightShape?: 'sphere' | 'cylinder';
 }
 
 /**
@@ -76,31 +77,6 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     }),
   );
   secondaryBlackHoleNode.enabled = opts.enableSecondaryBlackHole ?? false;
-
-  // ---- Estrella emisiva (fuente de luz puntual) -----------------------------
-  const matStar = graph.addMaterial({
-    name: 'star-emissive',
-    baseColor: [1.0, 0.92, 0.65],
-    secondaryColor: [1.0, 0.65, 0.25],
-    pattern: PATTERN_NOISE,
-    patternScale: 4.0,
-    emission: [1.0, 0.88, 0.55],
-    emissionStrength: 1.35,
-  });
-
-  const starPivot = graph.root.addChild(
-    new SceneNode('star-pivot', {
-      animators: [new Orbit(65.0, 140.0, 0.12, 0.9)],
-    }),
-  );
-  const starNode = starPivot.addChild(
-    new SceneNode('helios-star', {
-      scale: 6.5,
-      meshId: sphereMeshId,
-      materialId: matStar,
-      animators: [new Spin(25.0)],
-    }),
-  );
 
   // ---- Helper: crea pivote orbital + cuerpo escalado con giro ---------------
   const addBody = (
@@ -237,11 +213,17 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
   addBody(graph.root, 'nyx', 4.5, matNyx, new Orbit(210.0, 250.0, -0.19, 1.7, 1.2), 20.0);
 
   // ---- Indicadores visuales de los 3 Spotlights RGB (apagados por defecto) --
+  const useCylinderSpot = opts.spotlightShape === 'cylinder';
+  const spotlightMeshId = useCylinderSpot
+    ? graph.addMesh(createCylinderMesh(0.85, 2.6, 16, 'spotlight-cylinder'))
+    : sphereMeshId;
+  const spotlightScale = useCylinderSpot ? 4.5 : 2.6;
+
   const createSpotNode = (index: number, label: string, color: [number, number, number]): SceneNode => {
     const mat = graph.addMaterial({
       name: `spotlight-${label}`,
       baseColor: color,
-      secondaryColor: [0.15, 0.18, 0.25],
+      secondaryColor: [0.28, 0.32, 0.42],
       pattern: PATTERN_SPOTLIGHT,
       patternScale: index,
       emission: color,
@@ -250,8 +232,8 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     const node = graph.root.addChild(
       new SceneNode(`spotlight-emitter-${label}`, {
         position: [50, 85, -130],
-        scale: 2.6,
-        meshId: sphereMeshId,
+        scale: spotlightScale,
+        meshId: spotlightMeshId,
         materialId: mat,
       }),
     );
@@ -268,7 +250,7 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
   // ---- Disco de acreción del agujero negro principal (opcional) -------------
   let accretionDiskNode: SceneNode | undefined;
   if (opts.enableAccretionDisk) {
-    const diskMesh = createAccretionDiskMesh(2.2, 8.5, 16, 64);
+    const diskMesh = createAccretionDiskMesh(2.2, 8.5, 8, 40);
     const diskMeshId = graph.addMesh(diskMesh);
     const matAccretion = graph.addMaterial({
       name: 'primary-accretion-disk',
@@ -294,11 +276,10 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
 
   return {
     graph,
-    starNode,
     spotlightNodes,
     secondaryBlackHoleNode,
     accretionDiskNode,
-    escapeRadius: 600.0,
+    escapeRadius: 280.0,
   };
 }
 

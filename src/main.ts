@@ -3,8 +3,9 @@
 // =============================================================================
 //  Orquesta todas las piezas del proyecto:
 //    1. Inicializa WebGPU y verifica los límites del dispositivo (`device.ts`).
-//    2. Construye el sistema solar con 1 malla de icosfera compartida por la
-//       estrella, los 6 planetas y las 3 lunas (`solarSystem.ts`).
+//    2. Construye el sistema planetario alrededor del agujero negro: 6 planetas,
+//       3 lunas, disco de acreción luminoso y 3 emisores spotlight cilíndricos
+//       (`solarSystem.ts`).
 //    3. Sube la geometría estática y su BLAS (ordenado por Morton) UNA sola vez
 //       a la GPU (`buffers.ts`).
 //    4. Compila los shaders WGSL concatenados y crea los pipelines de cómputo
@@ -17,7 +18,7 @@
 //         c) Ejecuta el compute pass (`trace`, 1 hilo = 1 rayo curvo con RK4)
 //            y luego el render pass que presenta la imagen en el canvas.
 // =============================================================================
-import { vec3 } from 'gl-matrix';
+import { quat, vec3 } from 'gl-matrix';
 import { createSceneBuffers, updateDynamicBuffers } from './gpu/buffers';
 import { GpuUnavailableError, initGpu } from './gpu/device';
 import { WORKGROUP_SIZE } from './gpu/layouts';
@@ -74,7 +75,11 @@ async function main(): Promise<void> {
   });
 
   // ---- Escena inicial (icosfera subdividida + sistema planetario + disco) ----
-  const solar = createSolarSystem({ icosphereSubdivisions: 4, enableAccretionDisk: true });
+  const solar = createSolarSystem({
+    icosphereSubdivisions: 3,
+    enableAccretionDisk: true,
+    spotlightShape: 'cylinder',
+  });
   const camera = new OrbitCamera();
   const simState = createDefaultSimState();
 
@@ -86,6 +91,8 @@ async function main(): Promise<void> {
   );
   const pipelines = await createPipelines(gpu.device, gpu.format, buffers);
 
+  let simTime = 0;
+
   attachControls(
     canvas,
     panelEl,
@@ -93,14 +100,29 @@ async function main(): Promise<void> {
     simState,
     (enabled) => {
       solar.secondaryBlackHoleNode.enabled = enabled;
-    },
-    (enabled) => {
-      solar.starNode.enabled = enabled;
+      if (enabled) {
+        solar.graph.update(simTime);
+      }
     },
     (enabled) => {
       if (solar.accretionDiskNode) {
         solar.accretionDiskNode.enabled = enabled;
       }
+    },
+    () => solar.secondaryBlackHoleNode.worldPosition(),
+    (dir, maxDist) => {
+      for (const inst of solar.graph.collectInstances()) {
+        if (inst.name === 'accretion-disk') continue;
+        const px = inst.worldFromLocal[12];
+        const py = inst.worldFromLocal[13];
+        const pz = inst.worldFromLocal[14];
+        const dist = Math.hypot(px, py, pz);
+        if (dist > 0.1 && dist < maxDist) {
+          const dot = (px * dir[0] + py * dir[1] + pz * dir[2]) / dist;
+          if (dot > 0.92) return true;
+        }
+      }
+      return false;
     },
   );
   const stats = new StatsOverlay(statsEl);
@@ -112,8 +134,10 @@ async function main(): Promise<void> {
   });
 
   // ---- Bucle de animación y renderizado -------------------------------------
-  let simTime = 0;
   let lastWallTime = performance.now();
+  const spotDist = 162.0;
+  const forwardZ = vec3.fromValues(0, 0, 1);
+  const spotDir = vec3.create();
 
   const frame = (now: number): void => {
     const dt = Math.min(0.1, (now - lastWallTime) / 1000);
@@ -123,7 +147,6 @@ async function main(): Promise<void> {
     }
 
     // 1. Sincronizar visibilidad y orientación esférica de las 3 fuentes spotlight (R, G, B).
-    const spotDist = 162.0;
     const spotInputs = simState.spotlights.map((sp, idx) => {
       const node = solar.spotlightNodes[idx];
       node.enabled = sp.enabled;
@@ -133,6 +156,9 @@ async function main(): Promise<void> {
       const py = spotDist * Math.sin(elevRad);
       const pz = -spotDist * Math.cos(elevRad) * Math.cos(azimRad);
       vec3.set(node.transform.position, px, py, pz);
+      vec3.set(spotDir, -px, -py, -pz);
+      vec3.normalize(spotDir, spotDir);
+      quat.rotationTo(node.transform.rotation, forwardZ, spotDir);
       return {
         enabled: sp.enabled,
         parallel: sp.parallel,
@@ -147,7 +173,6 @@ async function main(): Promise<void> {
     solar.graph.update(simTime);
     const instances = solar.graph.collectInstances();
     const blackHoles = solar.graph.collectBlackHoles();
-    const starPos = solar.starNode.worldPosition();
     const camBasis = camera.computeBasis();
 
     // 2. Reconstruir TLAS y subir únicamente los buffers dinámicos.
@@ -159,15 +184,16 @@ async function main(): Promise<void> {
       canvasHeight: canvas.height,
       time: simTime,
       escapeRadius: solar.escapeRadius,
-      lightPos: starPos,
+      lightPos: [0, 0, 0],
       lightColor: [1.0, 0.95, 0.85],
       ambient: 0.14,
       gravityEnabled: simState.gravityEnabled,
       bvhEnabled: simState.bvhEnabled,
       mortonEnabled: simState.mortonEnabled,
       backgroundEnabled: simState.backgroundEnabled,
-      starEnabled: simState.starEnabled,
+      starEnabled: false,
       accretionDiskEnabled: simState.accretionDiskEnabled,
+      planetTexturesEnabled: simState.planetTexturesEnabled,
       spotlights: spotInputs,
       viewMode: simState.viewMode,
       stepK: simState.stepK,

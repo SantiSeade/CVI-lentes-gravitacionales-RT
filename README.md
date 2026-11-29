@@ -2,7 +2,7 @@
 
 # Simulador en Tiempo Real de Lentes Gravitacionales con WebGPU
 
-Motor gráfico en tiempo real desarrollado para la asignatura de **Computación Visual** que simula **lentes gravitacionales** bajo la métrica de Schwarzschild en **WebGPU / WGSL**. A diferencia de las demos que solo distorsionan una textura de fondo, aquí los rayos de luz se integran numéricamente con **RK4 de paso adaptativo** y cada micro-segmento del rayo curvo se intersecta contra **mallas de triángulos 3D reales** (estrella, planetas y lunas en órbita) aceleradas mediante un **BVH linealizado de dos niveles (TLAS + BLAS)** construido con **códigos de Morton (orden Z)**.
+Motor gráfico en tiempo real desarrollado para la asignatura de **Computación Visual** que simula **lentes gravitacionales** bajo la métrica de Schwarzschild en **WebGPU / WGSL**. A diferencia de las demos que solo distorsionan una textura de fondo, aquí los rayos de luz se integran numéricamente con **RK4 de paso adaptativo** y cada micro-segmento del rayo curvo se intersecta contra **mallas de triángulos 3D reales** (6 planetas, 3 lunas en órbita, disco de acreción luminoso y 3 proyectores spotlight cilíndricos RGB) aceleradas mediante un **BVH linealizado de dos niveles (TLAS + BLAS)** construido con **códigos de Morton (orden Z)**.
 
 ---
 
@@ -35,17 +35,25 @@ Al correr `npm run dev`, abre la URL que muestra Vite en la terminal (por defect
 
 ## Controles e interacción en tiempo real
 
-| Entrada             | Acción                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Arrastrar ratón** | Orbitar la cámara alrededor del agujero negro                                                        |
-| **Rueda del ratón** | Acercar / alejar la cámara                                                                           |
-| **`G`**             | Alternar gravedad **ON (espacio curvo)** / **OFF (luz recta)**                                       |
-| **`Espacio`**       | Pausar / reanudar el tiempo orbital de la escena                                                     |
-| **`B`**             | Alternar **BVH de dos niveles (TLAS + BLAS)** / **Fuerza bruta**                                     |
-| **`M`**             | Alternar disposición **Morton 2D (orden Z)** / **Lineal** para los hilos y el buffer de imagen       |
-| **`H`**             | Ciclar vista: **Normal** → **Mapa de calor de pasos RK4** → **Mapa de calor de nodos BVH visitados** |
-| **`[` y `]`**       | Disminuir / aumentar el factor `K` del paso adaptativo (más precisión vs más velocidad)              |
-| **`2`**             | Activar / desactivar un **segundo agujero negro** en órbita                                          |
+La interfaz incluye un **panel interactivo** a la derecha con **escenas rápidas (Presets)** diseñadas para demostraciones (`Estándar`, `Anillo Einstein`, `Arcos RGB` y `Binario + Disco`), botones directos y una sección desplegable para configurar las 3 fuentes **Spotlight (R, G, B)**. El panel de estadísticas técnicas inicia oculto por defecto para presentaciones limpias y puede mostrarse en cualquier momento.
+
+| Entrada / Control            | Acción                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Arrastrar ratón**          | Orbitar la cámara alrededor del agujero negro                                                        |
+| **Rueda del ratón**          | Acercar / alejar la cámara (`distance` entre `3` y `260`)                                            |
+| **Presets (panel)**          | Cargar configuraciones de cámara, luces y escena (`Estándar`, `Anillo Einstein`, `Arcos RGB`, `Binario + Disco`) |
+| **Gravedad (`G`)**           | Alternar gravedad **ON (espacio curvo)** / **OFF (luz recta)**                                       |
+| **Tiempo escena (`Espacio`)**| Pausar / reanudar el tiempo orbital de la escena                                                     |
+| **2.º Agujero negro (`2`)**  | Activar / desactivar el **segundo agujero negro** en órbita                                          |
+| **Fondo estelar (`F`)**      | Mostrar / ocultar la rejilla celeste y estrellas de fondo                                            |
+| **Disco acreción (`D`)**     | Activar / desactivar el **disco de acreción** luminoso (geometría e iluminación a los planetas)      |
+| **Texturas planetas (`T`)**  | Alternar entre texturas procedurales de los planetas y color **blanco sólido**                       |
+| **Estadísticas (`P`)**       | Mostrar / ocultar el panel de telemetría en tiempo real (oculto por defecto)                         |
+| **Spotlights RGB (`L`)**     | Sección desplegable para controlar los 3 proyectores cilíndricos (encendido, cono/paralelo, intensidad y orientación) |
+| **`B`**                      | Atajo técnico: alternar **BVH de dos niveles (TLAS + BLAS)** / **Fuerza bruta**                      |
+| **`M`**                      | Atajo técnico: alternar disposición **Morton 2D (orden Z)** / **Lineal** para los hilos y el buffer de imagen |
+| **`H`**                      | Atajo técnico: ciclar vista **Normal** → **Mapa de calor RK4** → **Mapa de calor nodos BVH**         |
+| **`[` y `]`**                | Atajo técnico: disminuir / aumentar el factor `K` del paso adaptativo                                |
 
 ---
 

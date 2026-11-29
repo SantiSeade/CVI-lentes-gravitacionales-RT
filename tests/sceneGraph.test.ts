@@ -11,8 +11,10 @@
 import { mat4, vec3 } from 'gl-matrix';
 import { describe, expect, it } from 'vitest';
 import { createIcosphere } from '../src/geometry/primitives';
+import { OrbitCamera } from '../src/scene/camera';
 import { Orbit, SceneGraph, SceneNode, Spin } from '../src/scene/sceneGraph';
 import { createSolarSystem } from '../src/scene/solarSystem';
+import { applyPreset, createDefaultSimState } from '../src/ui/controls';
 
 describe('Geometría: icosfera (primitives.ts)', () => {
   it('produce exactamente 20·4^s triángulos y todos los vértices tienen radio 1', () => {
@@ -71,9 +73,9 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
     scene.graph.update(12.3);
     const instances = scene.graph.collectInstances();
 
-    // Estrella + 6 planetas + 3 lunas = 10 instancias, pero solo 1 malla en GPU.
+    // 6 planetas + 3 lunas = 9 instancias, pero solo 1 malla en GPU.
     expect(scene.graph.meshes.length).toBe(1);
-    expect(instances.length).toBe(10);
+    expect(instances.length).toBe(9);
     for (const inst of instances) {
       expect(inst.meshId).toBe(0);
       const prod = mat4.multiply(mat4.create(), inst.worldFromLocal, inst.localFromWorld);
@@ -91,12 +93,72 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
 
     scene.graph.update(0);
     const instancesOn = scene.graph.collectInstances();
-    expect(instancesOn.length).toBe(11); // 10 cuerpos celestes + 1 disco de acreción
+    expect(instancesOn.length).toBe(10); // 9 cuerpos celestes + 1 disco de acreción
 
     // Al apagarlo, se excluye de las instancias
     scene.accretionDiskNode!.enabled = false;
     const instancesOff = scene.graph.collectInstances();
-    expect(instancesOff.length).toBe(10);
+    expect(instancesOff.length).toBe(9);
+  });
+
+  it('usa malla cilíndrica para los emisores spotlight cuando spotlightShape es cylinder', () => {
+    const scene = createSolarSystem({ icosphereSubdivisions: 2, spotlightShape: 'cylinder' });
+    expect(scene.graph.meshes.length).toBe(2);
+    scene.spotlightNodes[0].enabled = true;
+    scene.graph.update(0);
+    const instances = scene.graph.collectInstances();
+    expect(instances.length).toBe(10);
+    const spotInst = instances.find((i) => i.name === 'spotlight-emitter-R');
+    expect(spotInst?.meshId).toBe(1);
+  });
+
+  it('aplica presets de demostración alineando cámara, luces y toggles de escena', () => {
+    const cam = new OrbitCamera();
+    const state = createDefaultSimState();
+    let bh2 = false;
+    let disk = true;
+
+    applyPreset('einstein', cam, state, (v) => { bh2 = v; }, (v) => { disk = v; });
+    expect(cam.azimuth).toBe(0);
+    expect(cam.elevation).toBe(0);
+    expect(state.spotlights[0].enabled).toBe(true);
+    expect(state.spotlights[0].azimuthDeg).toBe(180);
+    expect(disk).toBe(false);
+    expect(bh2).toBe(false);
+
+    applyPreset('rgb', cam, state, (v) => { bh2 = v; }, (v) => { disk = v; });
+    expect(state.planetTexturesEnabled).toBe(false);
+    expect(state.spotlights.every((s) => s.enabled)).toBe(true);
+
+    applyPreset(
+      'binary',
+      cam,
+      state,
+      (v) => { bh2 = v; },
+      (v) => { disk = v; },
+      () => [0, 0, 12],
+    );
+    expect(bh2).toBe(true);
+    expect(disk).toBe(true);
+    expect(state.paused).toBe(true);
+    expect(state.spotlights.every((s) => !s.enabled)).toBe(true);
+    // Cámara en línea con los 2 agujeros negros ([0,0,0] y [0,0,12]), y si un planeta estorba, voltea al lado opuesto
+    const camPos = cam.computeBasis().position;
+    expect(camPos[0]).toBeCloseTo(0, 4);
+    expect(camPos[1]).toBeCloseTo(0, 4);
+    expect(camPos[2]).toBeGreaterThan(12);
+
+    applyPreset(
+      'binary',
+      cam,
+      state,
+      (v) => { bh2 = v; },
+      (v) => { disk = v; },
+      () => [0, 0, 12],
+      () => true,
+    );
+    const flippedPos = cam.computeBasis().position;
+    expect(flippedPos[2]).toBeLessThan(-12);
   });
 });
 

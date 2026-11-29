@@ -38,10 +38,13 @@
     .ctrl-btn.active { background: #143828; color: #7dffa8; border-color: #2c7a53; }
     .ctrl-btn.inactive { background: #381820; color: #ff9aa2; border-color: #7a2e3d; }
     .ctrl-seg { display: flex; gap: 4px; margin: 6px 0 8px 0; }
+    .ctrl-seg.ctrl-presets { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 0; }
     .ctrl-seg button { flex: 1; background: #131c30; color: #9fb0d0; border: 1px solid #263554;
                        border-radius: 5px; padding: 4px 4px; font-size: 11px; cursor: pointer; }
     .ctrl-seg button.selected { background: #21407a; color: #fff; border-color: #5b8cff; font-weight: 600; }
     .ctrl-slider-block { margin-top: 8px; padding-top: 6px; border-top: 1px solid #1e2a42; }
+    .ctrl-summary { cursor: pointer; user-select: none; list-style: none; }
+    .ctrl-summary::-webkit-details-marker { display: none; }
     .ctrl-slider-head { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 2px; }
     .ctrl-slider-val { font-family: Consolas, monospace; color: #7dffa8; font-weight: 600; }
     .ctrl-slider { width: 100%; accent-color: #5b8cff; cursor: pointer; margin: 2px 0; }

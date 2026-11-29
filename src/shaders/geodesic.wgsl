@@ -88,10 +88,12 @@ fn photon_acceleration(p: vec3f, v: vec3f) -> vec3f {
     let bh = frame.black_holes[i];
     let rel = p - bh.xyz;
     let r2 = max(dot(rel, rel), 1e-6);
-    let r5 = r2 * r2 * sqrt(r2);
+    let inv_r = inverseSqrt(r2);
+    let inv_r2 = inv_r * inv_r;
+    let inv_r5 = inv_r2 * inv_r2 * inv_r;
     let ang_mom = cross(rel, v);
     let h2 = dot(ang_mom, ang_mom);
-    total = total - (1.5 * bh.w * h2 / r5) * rel;
+    total = total - (1.5 * bh.w * h2 * inv_r5) * rel;
   }
   return total;
 }

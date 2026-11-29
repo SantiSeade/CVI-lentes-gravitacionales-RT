@@ -1,24 +1,19 @@
 // =============================================================================
-//  shading.wgsl — Iluminación Lambert, fondo celeste procedural y mapas de calor.
+//  shading.wgsl — Iluminación Lambert, disco de acreción, fondo celeste y mapas de calor.
 // =============================================================================
 //  ¿Qué calcula este archivo?
-//    1. `background(dir)`: la esfera celeste con rejilla de latitud/longitud
-//       cada 15° y estrellas puntuales (adaptada del PoC). La rejilla hace
-//       evidente la curvatura del espacio y el anillo de Einstein alrededor del
-//       agujero negro.
+//    1. `shade_background(dir)`: la esfera celeste con rejilla de latitud/longitud
+//       cada 15° y estrellas puntuales para evidenciar la curvatura del espacio.
 //    2. `shade_surface(hit, ray_dir)`: evalúa el material de la instancia
-//       impactada (patrón procedural en coordenadas locales para que gire con
-//       el planeta + difusión Lambert hacia la estrella + luz ambiente, o color
-//       emisivo directo si es la propia estrella).
+//       impactada (patrones procedurales de planetas, disco de acreción con
+//       rotación kepleriana, emisores spotlight cilíndricos, emisión directa e
+//       iluminación difusa Lambert de todas las fuentes activas).
 //    3. `heatmap_color(value, max_value)`: rampa térmica (azul → cian → verde →
-//       amarillo → rojo → blanco) para visualizar el coste por píxel (pasos del
-//       integrador RK4 o nodos BVH visitados).
-//
-//  TODO(ext):
-//    - Sombras curvas (disparar un rayo geodésico secundario hacia la estrella).
-//    - Disco de acreción volumétrico/planar en el plano ecuatorial del agujero
-//      negro con corrimiento al rojo Doppler + gravitacional.
+//       amarillo → rojo) para visualizar el coste por píxel (pasos RK4 o BVH).
 // =============================================================================
+
+const DISK_INNER_R: f32 = 2.2;
+const DISK_OUTER_R: f32 = 8.5;
 
 fn hash31(p: vec3f) -> f32 {
   return fract(sin(dot(p, vec3f(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -83,25 +78,29 @@ fn shade_surface(hit: HitInfo, ray_dir: vec3f) -> vec3f {
   let pattern = u32(mat.base_color.w + 0.5);
   let scale = mat.secondary_color.w;
 
-  let n_local = normalize(hit.local_pos);
-  var albedo = base_a;
-  if (pattern == 1u) {
-    // Bandas latitudinales (gigantes gaseosos) con una ligera ondulación.
-    let wave = 0.5 + 0.5 * sin(n_local.y * scale * PI + 1.6 * value_noise(n_local * 4.0));
-    albedo = mix(base_a, base_b, wave);
-  } else if (pattern == 2u) {
-    // Ruido fractal de 2 octavas (continentes / manchas volcánicas / granulación solar).
-    let n = 0.65 * value_noise(n_local * scale) + 0.35 * value_noise(n_local * scale * 2.3);
-    albedo = mix(base_b, base_a, smoothstep(0.38, 0.62, n));
-  } else if (pattern == 4u) {
-    // Disco de acreción: gradiente radial incandescente + remolinos orbitales Keplerianos.
-    let r_disk = length(hit.local_pos.xz);
-    let r_norm = clamp((r_disk - 2.2) / (8.5 - 2.2), 0.0, 1.0);
+  // 1. Indicador visual de los 3 emisores spotlight (R, G, B): cilindro metálico
+  //    con banda identificativa de color y lente frontal brillante hacia `spot.dir`.
+  if (pattern == PATTERN_SPOTLIGHT) {
+    let spot_idx = min(u32(scale + 0.5), MAX_SPOTLIGHTS - 1u);
+    let sp = frame.spotlights[spot_idx];
+    let spot_axis = normalize(sp.dir);
+    let front_face = smoothstep(0.65, 0.9, dot(hit.world_normal, spot_axis));
+    let glow = sp.color * (0.55 + 0.65 * max(sp.intensity, 0.25));
+    let view_shade = 0.45 + 0.55 * abs(dot(hit.world_normal, -ray_dir));
+    let rim_band = smoothstep(0.15, 0.55, hit.local_pos.z);
+    let housing = mix(mat.secondary_color.xyz, sp.color * 0.45, rim_band) * view_shade;
+    return mix(housing, glow, front_face);
+  }
 
-    let c_inner = vec3f(1.0, 0.98, 0.88); // Plasma hipercaliente casi blanco
-    let c_mid   = vec3f(1.0, 0.58, 0.12); // Naranja brillante
-    let c_outer = vec3f(0.82, 0.22, 0.04); // Rojo intenso
-    let c_edge  = vec3f(0.35, 0.08, 0.02); // Borde exterior atenuado
+  // 2. Disco de acreción: gradiente radial incandescente + remolinos keplerianos.
+  if (pattern == PATTERN_ACCRETION_DISK) {
+    let r_disk = length(hit.local_pos.xz);
+    let r_norm = clamp((r_disk - DISK_INNER_R) / (DISK_OUTER_R - DISK_INNER_R), 0.0, 1.0);
+
+    let c_inner = vec3f(1.0, 0.98, 0.88);
+    let c_mid   = vec3f(1.0, 0.58, 0.12);
+    let c_outer = vec3f(0.82, 0.22, 0.04);
+    let c_edge  = vec3f(0.35, 0.08, 0.02);
 
     var disk_col = mix(c_inner, c_mid, smoothstep(0.0, 0.35, r_norm));
     disk_col = mix(disk_col, c_outer, smoothstep(0.35, 0.75, r_norm));
@@ -113,33 +112,32 @@ fn shade_surface(hit: HitInfo, ray_dir: vec3f) -> vec3f {
     let rot_angle = angle - frame.time * kepler_speed;
     let swirl = value_noise(vec3f(cos(rot_angle) * r_disk * 0.9, sin(rot_angle) * r_disk * 0.9, frame.time * 0.25));
     let plasma = 0.78 + 0.44 * swirl;
-
-    albedo = disk_col * rings * plasma;
-  }
-
-  // Indicador visual del emisor de cada spotlight (R, G, B): muestra una carcasa
-  // oscura por detrás y una lente brillante con su color e intensidad apuntando
-  // en dirección `spot.dir`.
-  if (pattern == 3u) {
-    let spot_idx = min(u32(scale + 0.5), MAX_SPOTLIGHTS - 1u);
-    let sp = frame.spotlights[spot_idx];
-    let spot_axis = normalize(sp.dir);
-    let lens = smoothstep(-0.1, 0.25, dot(hit.world_normal, spot_axis));
-    let glow = sp.color * (0.4 + 0.65 * max(sp.intensity, 0.2));
-    let housing = mat.secondary_color.xyz * 0.6;
-    return mix(housing, glow, lens);
-  }
-
-  // Si el material es emisivo (estrella o disco de acreción), brilla por sí mismo con oscurecimiento al limbo.
-  if (mat.emission.w > 0.0) {
     let view_cos = max(abs(dot(hit.world_normal, -ray_dir)), 0.2);
-    var boost = 1.0;
-    if (pattern == 4u) {
-      let r_disk = length(hit.local_pos.xz);
-      let r_norm = clamp((r_disk - 2.2) / (8.5 - 2.2), 0.0, 1.0);
-      boost = mix(2.6, 0.75, r_norm);
+    let boost = mix(2.6, 0.75, r_norm);
+
+    return (disk_col * rings * plasma) * mat.emission.xyz * (0.65 + 0.55 * view_cos) * (mat.emission.w * boost);
+  }
+
+  // 3. Albedo procedural de planetas y lunas (si las texturas están apagadas,
+  //    evitamos evaluar ruido/senos y devolvemos blanco puro directamente).
+  let is_emissive = mat.emission.w > 0.0;
+  var albedo = vec3f(1.0);
+  if (is_emissive || (frame.flags & FLAG_PLANET_TEXTURES) != 0u) {
+    let n_local = normalize(hit.local_pos);
+    albedo = base_a;
+    if (pattern == PATTERN_BANDS) {
+      let wave = 0.5 + 0.5 * sin(n_local.y * scale * PI + 1.6 * value_noise(n_local * 4.0));
+      albedo = mix(base_a, base_b, wave);
+    } else if (pattern == PATTERN_NOISE) {
+      let n = 0.65 * value_noise(n_local * scale) + 0.35 * value_noise(n_local * scale * 2.3);
+      albedo = mix(base_b, base_a, smoothstep(0.38, 0.62, n));
     }
-    return albedo * mat.emission.xyz * (0.65 + 0.55 * view_cos) * (mat.emission.w * boost);
+  }
+
+  // Si otro material es emisivo, brilla por sí mismo con oscurecimiento al limbo.
+  if (is_emissive) {
+    let view_cos = max(abs(dot(hit.world_normal, -ray_dir)), 0.2);
+    return albedo * mat.emission.xyz * (0.65 + 0.55 * view_cos) * mat.emission.w;
   }
 
   // Iluminación difusa de Lambert hacia la estrella emisiva (dirección recta) + ambiente.
