@@ -142,6 +142,11 @@ fn shade_surface(hit: HitInfo, ray_dir: vec3f) -> vec3f {
     return albedo * mat.emission.xyz * (0.65 + 0.55 * view_cos) * (mat.emission.w * boost);
   }
 
+  // Si las texturas de los planetas están apagadas, usar albedo blanco puro.
+  if ((frame.flags & FLAG_PLANET_TEXTURES) == 0u) {
+    albedo = vec3f(1.0);
+  }
+
   // Iluminación difusa de Lambert hacia la estrella emisiva (dirección recta) + ambiente.
   // TODO(ext): reemplazar por visibilidad curva a lo largo de una geodésica hacia la luz.
   let rim = pow(1.0 - max(dot(hit.world_normal, -ray_dir), 0.0), 3.0) * 0.12;

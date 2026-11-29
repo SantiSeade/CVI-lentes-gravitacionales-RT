@@ -168,6 +168,7 @@ async function main(): Promise<void> {
       backgroundEnabled: simState.backgroundEnabled,
       starEnabled: simState.starEnabled,
       accretionDiskEnabled: simState.accretionDiskEnabled,
+      planetTexturesEnabled: simState.planetTexturesEnabled,
       spotlights: spotInputs,
       viewMode: simState.viewMode,
       stepK: simState.stepK,

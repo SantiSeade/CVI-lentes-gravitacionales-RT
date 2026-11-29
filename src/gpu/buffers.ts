@@ -32,6 +32,7 @@ import {
   FLAG_BVH,
   FLAG_GRAVITY,
   FLAG_MORTON,
+  FLAG_PLANET_TEXTURES,
   FLAG_STAR_LIGHT,
   FRAME_UNIFORMS,
   INSTANCE,
@@ -266,6 +267,7 @@ export interface FrameParamsInput {
   backgroundEnabled: boolean;
   starEnabled: boolean;
   accretionDiskEnabled?: boolean;
+  planetTexturesEnabled?: boolean;
   spotlights: SpotLightInput[];
   viewMode: number;
   stepK: number;
@@ -315,6 +317,7 @@ export function updateDynamicBuffers(
   if (params.backgroundEnabled) flags |= FLAG_BACKGROUND;
   if (params.starEnabled) flags |= FLAG_STAR_LIGHT;
   if (params.accretionDiskEnabled) flags |= FLAG_ACCRETION_DISK;
+  if (params.planetTexturesEnabled ?? true) flags |= FLAG_PLANET_TEXTURES;
 
   const tilesX = Math.ceil(params.imageWidth / 8);
   const tilesY = Math.ceil(params.imageHeight / 8);
