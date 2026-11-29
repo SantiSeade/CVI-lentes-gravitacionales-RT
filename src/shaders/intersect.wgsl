@@ -251,7 +251,20 @@ fn intersect_scene_segment(p0_world: vec3f, p1_world: vec3f) -> HitInfo {
     }
   } else {
     // ---- Camino B: Recorrido de dos niveles TLAS + BLAS ---------------------
+    // Descarte rápido sin divisiones ni pila si el segmento está fuera del volumen global de la escena.
+    let root_node = tlas_nodes[0];
+    let seg_min = min(p0_world, p1_world);
+    let seg_max = max(p0_world, p1_world);
+    if (any(seg_max < root_node.aabb_min) || any(seg_min > root_node.aabb_max)) {
+      return result;
+    }
+
     let inv_d_world = safe_inv_dir(d_world);
+    if (intersect_aabb(p0_world, inv_d_world, root_node.aabb_min, root_node.aabb_max, best_t) >= 1e29) {
+      result.bvh_nodes_visited = 1u;
+      return result;
+    }
+
     var tlas_stack: array<u32, 32>;
     var sp: u32 = 0u;
     tlas_stack[sp] = 0u;
