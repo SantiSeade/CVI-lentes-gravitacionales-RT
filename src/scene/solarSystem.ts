@@ -278,7 +278,7 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     spotlightNodes,
     secondaryBlackHoleNode,
     accretionDiskNode,
-    escapeRadius: 600.0,
+    escapeRadius: 280.0,
   };
 }
 

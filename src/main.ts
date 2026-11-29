@@ -90,6 +90,8 @@ async function main(): Promise<void> {
   );
   const pipelines = await createPipelines(gpu.device, gpu.format, buffers);
 
+  let simTime = 0;
+
   attachControls(
     canvas,
     panelEl,
@@ -97,11 +99,29 @@ async function main(): Promise<void> {
     simState,
     (enabled) => {
       solar.secondaryBlackHoleNode.enabled = enabled;
+      if (enabled) {
+        solar.graph.update(simTime);
+      }
     },
     (enabled) => {
       if (solar.accretionDiskNode) {
         solar.accretionDiskNode.enabled = enabled;
       }
+    },
+    () => solar.secondaryBlackHoleNode.worldPosition(),
+    (dir, maxDist) => {
+      for (const inst of solar.graph.collectInstances()) {
+        if (inst.name === 'accretion-disk') continue;
+        const px = inst.worldFromLocal[12];
+        const py = inst.worldFromLocal[13];
+        const pz = inst.worldFromLocal[14];
+        const dist = Math.hypot(px, py, pz);
+        if (dist > 0.1 && dist < maxDist) {
+          const dot = (px * dir[0] + py * dir[1] + pz * dir[2]) / dist;
+          if (dot > 0.92) return true;
+        }
+      }
+      return false;
     },
   );
   const stats = new StatsOverlay(statsEl);
@@ -113,7 +133,6 @@ async function main(): Promise<void> {
   });
 
   // ---- Bucle de animación y renderizado -------------------------------------
-  let simTime = 0;
   let lastWallTime = performance.now();
 
   const frame = (now: number): void => {

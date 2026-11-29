@@ -135,6 +135,8 @@ export function applyPreset(
   state: SimulationState,
   onToggleSecondaryBh?: (enabled: boolean) => void,
   onToggleAccretionDisk?: (enabled: boolean) => void,
+  getSecondaryBlackHolePos?: () => Vec3,
+  isDirBlocked?: (dir: Vec3, maxDist: number) => boolean,
 ): void {
   const defaults = createDefaultSimState();
   state.spotlights.forEach((sp, idx) => {
@@ -210,17 +212,35 @@ export function applyPreset(
       azimuthDeg: 185,
     });
   } else if (preset === 'binary') {
-    camera.azimuth = 0.25;
-    camera.elevation = 0.28;
-    camera.distance = 70;
     state.backgroundEnabled = true;
     state.accretionDiskEnabled = true;
     state.planetTexturesEnabled = true;
     state.secondaryBlackHoleEnabled = true;
+    state.paused = true;
+    camera.distance = 25;
   }
 
   onToggleSecondaryBh?.(state.secondaryBlackHoleEnabled);
   onToggleAccretionDisk?.(state.accretionDiskEnabled);
+
+  if (preset === 'binary') {
+    const bh2Pos = getSecondaryBlackHolePos?.() ?? [
+      12 * Math.cos(Math.PI * 0.75),
+      0,
+      12 * Math.sin(Math.PI * 0.75),
+    ];
+    const len = Math.hypot(bh2Pos[0], bh2Pos[1], bh2Pos[2]) || 1;
+    let ux = bh2Pos[0] / len;
+    let uy = bh2Pos[1] / len;
+    let uz = bh2Pos[2] / len;
+    if (isDirBlocked?.([ux, uy, uz], camera.distance)) {
+      ux = -ux;
+      uy = -uy;
+      uz = -uz;
+    }
+    camera.elevation = Math.asin(Math.max(-1, Math.min(1, uy)));
+    camera.azimuth = Math.atan2(ux, -uz);
+  }
 }
 
 export function attachControls(
@@ -230,6 +250,8 @@ export function attachControls(
   state: SimulationState,
   onToggleSecondaryBh?: (enabled: boolean) => void,
   onToggleAccretionDisk?: (enabled: boolean) => void,
+  getSecondaryBlackHolePos?: () => Vec3,
+  isDirBlocked?: (dir: Vec3, maxDist: number) => boolean,
 ): { renderPanel: () => void } {
   // ---- 1. Ratón en el canvas: arrastrar para orbitar y rueda para zoom ------
   let dragging = false;
@@ -465,7 +487,7 @@ export function attachControls(
   // ---- 3. Eventos de clic en botones y cambio en sliders --------------------
   presetButtons.forEach(({ id, btn }) => {
     btn.addEventListener('click', () => {
-      applyPreset(id, camera, state, onToggleSecondaryBh, onToggleAccretionDisk);
+      applyPreset(id, camera, state, onToggleSecondaryBh, onToggleAccretionDisk, getSecondaryBlackHolePos, isDirBlocked);
       renderPanel();
     });
   });

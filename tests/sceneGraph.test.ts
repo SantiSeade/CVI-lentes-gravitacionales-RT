@@ -130,10 +130,35 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
     expect(state.planetTexturesEnabled).toBe(false);
     expect(state.spotlights.every((s) => s.enabled)).toBe(true);
 
-    applyPreset('binary', cam, state, (v) => { bh2 = v; }, (v) => { disk = v; });
+    applyPreset(
+      'binary',
+      cam,
+      state,
+      (v) => { bh2 = v; },
+      (v) => { disk = v; },
+      () => [0, 0, 12],
+    );
     expect(bh2).toBe(true);
     expect(disk).toBe(true);
+    expect(state.paused).toBe(true);
     expect(state.spotlights.every((s) => !s.enabled)).toBe(true);
+    // Cámara en línea con los 2 agujeros negros ([0,0,0] y [0,0,12]), y si un planeta estorba, voltea al lado opuesto
+    const camPos = cam.computeBasis().position;
+    expect(camPos[0]).toBeCloseTo(0, 4);
+    expect(camPos[1]).toBeCloseTo(0, 4);
+    expect(camPos[2]).toBeGreaterThan(12);
+
+    applyPreset(
+      'binary',
+      cam,
+      state,
+      (v) => { bh2 = v; },
+      (v) => { disk = v; },
+      () => [0, 0, 12],
+      () => true,
+    );
+    const flippedPos = cam.computeBasis().position;
+    expect(flippedPos[2]).toBeLessThan(-12);
   });
 });
 

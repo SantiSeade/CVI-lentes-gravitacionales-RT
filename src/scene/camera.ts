@@ -39,7 +39,7 @@ export class OrbitCamera {
   fovY = (50 * Math.PI) / 180;
 
   readonly minDistance = 3.0;
-  readonly maxDistance = 900.0;
+  readonly maxDistance = 260.0;
 
   /** Gira la cámara según un desplazamiento de ratón (en radianes). */
   orbit(deltaAzimuth: number, deltaElevation: number): void {
