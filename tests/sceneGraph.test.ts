@@ -98,5 +98,16 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
     const instancesOff = scene.graph.collectInstances();
     expect(instancesOff.length).toBe(9);
   });
+
+  it('usa malla cilíndrica para los emisores spotlight cuando spotlightShape es cylinder', () => {
+    const scene = createSolarSystem({ icosphereSubdivisions: 2, spotlightShape: 'cylinder' });
+    expect(scene.graph.meshes.length).toBe(2);
+    scene.spotlightNodes[0].enabled = true;
+    scene.graph.update(0);
+    const instances = scene.graph.collectInstances();
+    expect(instances.length).toBe(10);
+    const spotInst = instances.find((i) => i.name === 'spotlight-emitter-R');
+    expect(spotInst?.meshId).toBe(1);
+  });
 });
 

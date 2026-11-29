@@ -21,13 +21,13 @@
 //  TODO(ext): añadir cinturón de asteroides instanciado (cientos de instancias
 //  compartiendo una malla irregular) y naves cargadas desde `.obj`.
 // =============================================================================
-import { createAccretionDiskMesh, createIcosphere } from '../geometry/primitives';
+import { createAccretionDiskMesh, createCylinderMesh, createIcosphere } from '../geometry/primitives';
 import { PATTERN_ACCRETION_DISK, PATTERN_BANDS, PATTERN_NOISE, PATTERN_NONE, PATTERN_SPOTLIGHT } from './instances';
 import { Orbit, SceneGraph, SceneNode, Spin } from './sceneGraph';
 
 export interface SolarSystemScene {
   graph: SceneGraph;
-  /** Nodos indicadores visuales de las 3 fuentes spotlight (R, G, B; comparten la misma malla). */
+  /** Nodos indicadores visuales de las 3 fuentes spotlight (R, G, B). */
   spotlightNodes: [SceneNode, SceneNode, SceneNode];
   /** Nodo del segundo agujero negro (se puede activar/desactivar en tiempo de ejecución). */
   secondaryBlackHoleNode: SceneNode;
@@ -44,6 +44,8 @@ export interface SolarSystemOptions {
   enableSecondaryBlackHole?: boolean;
   /** Si true, añade el disco de acreción alrededor del agujero negro principal. */
   enableAccretionDisk?: boolean;
+  /** Geometría de los indicadores de spotlight ('sphere' por defecto para compatibilidad de pruebas). */
+  spotlightShape?: 'sphere' | 'cylinder';
 }
 
 /**
@@ -210,11 +212,17 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
   addBody(graph.root, 'nyx', 4.5, matNyx, new Orbit(210.0, 250.0, -0.19, 1.7, 1.2), 20.0);
 
   // ---- Indicadores visuales de los 3 Spotlights RGB (apagados por defecto) --
+  const useCylinderSpot = opts.spotlightShape === 'cylinder';
+  const spotlightMeshId = useCylinderSpot
+    ? graph.addMesh(createCylinderMesh(0.85, 2.6, 24, 'spotlight-cylinder'))
+    : sphereMeshId;
+  const spotlightScale = useCylinderSpot ? 4.5 : 2.6;
+
   const createSpotNode = (index: number, label: string, color: [number, number, number]): SceneNode => {
     const mat = graph.addMaterial({
       name: `spotlight-${label}`,
       baseColor: color,
-      secondaryColor: [0.15, 0.18, 0.25],
+      secondaryColor: [0.28, 0.32, 0.42],
       pattern: PATTERN_SPOTLIGHT,
       patternScale: index,
       emission: color,
@@ -223,8 +231,8 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     const node = graph.root.addChild(
       new SceneNode(`spotlight-emitter-${label}`, {
         position: [50, 85, -130],
-        scale: 2.6,
-        meshId: sphereMeshId,
+        scale: spotlightScale,
+        meshId: spotlightMeshId,
         materialId: mat,
       }),
     );

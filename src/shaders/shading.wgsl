@@ -117,17 +117,19 @@ fn shade_surface(hit: HitInfo, ray_dir: vec3f) -> vec3f {
     albedo = disk_col * rings * plasma;
   }
 
-  // Indicador visual del emisor de cada spotlight (R, G, B): muestra una carcasa
-  // oscura por detrás y una lente brillante con su color e intensidad apuntando
-  // en dirección `spot.dir`.
+  // Indicador visual del emisor de cada spotlight (R, G, B): cilindro metálico
+  // bien visible en el espacio con banda de color identificativa y lente
+  // frontal brillante apuntando en dirección `spot.dir`.
   if (pattern == 3u) {
     let spot_idx = min(u32(scale + 0.5), MAX_SPOTLIGHTS - 1u);
     let sp = frame.spotlights[spot_idx];
     let spot_axis = normalize(sp.dir);
-    let lens = smoothstep(-0.1, 0.25, dot(hit.world_normal, spot_axis));
-    let glow = sp.color * (0.4 + 0.65 * max(sp.intensity, 0.2));
-    let housing = mat.secondary_color.xyz * 0.6;
-    return mix(housing, glow, lens);
+    let front_face = smoothstep(0.65, 0.9, dot(hit.world_normal, spot_axis));
+    let glow = sp.color * (0.55 + 0.65 * max(sp.intensity, 0.25));
+    let view_shade = 0.45 + 0.55 * abs(dot(hit.world_normal, -ray_dir));
+    let rim_band = smoothstep(0.15, 0.55, hit.local_pos.z);
+    let housing = mix(mat.secondary_color.xyz, sp.color * 0.45, rim_band) * view_shade;
+    return mix(housing, glow, front_face);
   }
 
   // Si el material es emisivo (estrella o disco de acreción), brilla por sí mismo con oscurecimiento al limbo.

@@ -198,3 +198,78 @@ export function createAccretionDiskMesh(
   return Mesh.fromArrays(name, positions, normals, indices);
 }
 
+/**
+ * Crea una malla de cilindro cerrado orientado a lo largo del eje Z local
+ * (de `z = -length/2` a `z = +length/2`), ideal para proyectores spotlight
+ * que apuntan hacia el origen.
+ */
+export function createCylinderMesh(
+  radius = 0.85,
+  length = 2.6,
+  sectors = 24,
+  name = 'cylinder',
+): Mesh {
+  if (radius <= 0 || length <= 0 || sectors < 3) {
+    throw new Error('createCylinderMesh: dimensiones o sectores inválidos.');
+  }
+
+  const halfL = length * 0.5;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+
+  // 1. Pared lateral (anillo trasero z = -halfL y anillo delantero z = +halfL)
+  for (let ring = 0; ring < 2; ring++) {
+    const z = ring === 0 ? -halfL : halfL;
+    for (let s = 0; s < sectors; s++) {
+      const phi = (2 * Math.PI * s) / sectors;
+      const nx = Math.cos(phi);
+      const ny = Math.sin(phi);
+      positions.push(radius * nx, radius * ny, z);
+      normals.push(nx, ny, 0);
+    }
+  }
+
+  for (let s = 0; s < sectors; s++) {
+    const sNext = (s + 1) % sectors;
+    const a0 = s;
+    const a1 = sNext;
+    const b0 = sectors + s;
+    const b1 = sectors + sNext;
+    indices.push(a0, a1, b1);
+    indices.push(a0, b1, b0);
+  }
+
+  // 2. Tapa delantera (lente en z = +halfL, normal = [0, 0, 1])
+  const frontCenter = positions.length / 3;
+  positions.push(0, 0, halfL);
+  normals.push(0, 0, 1);
+  const frontRimStart = positions.length / 3;
+  for (let s = 0; s < sectors; s++) {
+    const phi = (2 * Math.PI * s) / sectors;
+    positions.push(radius * Math.cos(phi), radius * Math.sin(phi), halfL);
+    normals.push(0, 0, 1);
+  }
+  for (let s = 0; s < sectors; s++) {
+    const sNext = (s + 1) % sectors;
+    indices.push(frontCenter, frontRimStart + s, frontRimStart + sNext);
+  }
+
+  // 3. Tapa trasera (en z = -halfL, normal = [0, 0, -1])
+  const backCenter = positions.length / 3;
+  positions.push(0, 0, -halfL);
+  normals.push(0, 0, -1);
+  const backRimStart = positions.length / 3;
+  for (let s = 0; s < sectors; s++) {
+    const phi = (2 * Math.PI * s) / sectors;
+    positions.push(radius * Math.cos(phi), radius * Math.sin(phi), -halfL);
+    normals.push(0, 0, -1);
+  }
+  for (let s = 0; s < sectors; s++) {
+    const sNext = (s + 1) % sectors;
+    indices.push(backCenter, backRimStart + sNext, backRimStart + s);
+  }
+
+  return Mesh.fromArrays(name, positions, normals, indices);
+}
+

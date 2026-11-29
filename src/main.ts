@@ -17,7 +17,7 @@
 //         c) Ejecuta el compute pass (`trace`, 1 hilo = 1 rayo curvo con RK4)
 //            y luego el render pass que presenta la imagen en el canvas.
 // =============================================================================
-import { vec3 } from 'gl-matrix';
+import { quat, vec3 } from 'gl-matrix';
 import { createSceneBuffers, updateDynamicBuffers } from './gpu/buffers';
 import { GpuUnavailableError, initGpu } from './gpu/device';
 import { WORKGROUP_SIZE } from './gpu/layouts';
@@ -74,7 +74,11 @@ async function main(): Promise<void> {
   });
 
   // ---- Escena inicial (icosfera subdividida + sistema planetario + disco) ----
-  const solar = createSolarSystem({ icosphereSubdivisions: 4, enableAccretionDisk: true });
+  const solar = createSolarSystem({
+    icosphereSubdivisions: 4,
+    enableAccretionDisk: true,
+    spotlightShape: 'cylinder',
+  });
   const camera = new OrbitCamera();
   const simState = createDefaultSimState();
 
@@ -121,6 +125,8 @@ async function main(): Promise<void> {
 
     // 1. Sincronizar visibilidad y orientación esférica de las 3 fuentes spotlight (R, G, B).
     const spotDist = 162.0;
+    const forwardZ = vec3.fromValues(0, 0, 1);
+    const spotDir = vec3.create();
     const spotInputs = simState.spotlights.map((sp, idx) => {
       const node = solar.spotlightNodes[idx];
       node.enabled = sp.enabled;
@@ -130,6 +136,9 @@ async function main(): Promise<void> {
       const py = spotDist * Math.sin(elevRad);
       const pz = -spotDist * Math.cos(elevRad) * Math.cos(azimRad);
       vec3.set(node.transform.position, px, py, pz);
+      vec3.set(spotDir, -px, -py, -pz);
+      vec3.normalize(spotDir, spotDir);
+      quat.rotationTo(node.transform.rotation, forwardZ, spotDir);
       return {
         enabled: sp.enabled,
         parallel: sp.parallel,
