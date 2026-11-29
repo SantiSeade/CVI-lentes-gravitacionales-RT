@@ -42,3 +42,19 @@ Se hizo unaversión para mostrar en un CBU del proyecto. El principal cambio que
 Estado del proyecto: 
 
 <img width="1911" height="832" alt="image" src="https://github.com/user-attachments/assets/12529146-e279-48dc-8741-be649e68950c" />
+
+## Nov 29
+
+Se hicieron varios cambios en el proyecto:
+- Se agregó la opción de prender y apagar las texturas de los planetas.
+- Se agregaron 3 escenarios predeterminados que permiten ver los comportamientos de la luz, aprovechando las fuentes de luz.
+- Se cambió el modelo de las fuentes de luz para que sean más fáciles de distinguir.
+- Se realizó una optimización que hace que corra más rápido. El escapeRadius se redució para que los rayos que ya están más lejos no sigan haciendo pasos de integración.
+- Se limpio un poco partes del código.
+- Se actualizó la documentación.
+
+Estado del proyecto:
+
+<img width="1917" height="851" alt="image" src="https://github.com/user-attachments/assets/48a441b3-73b3-41b8-b3ab-c29d92b0147b" />
+
+
