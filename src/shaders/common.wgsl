@@ -27,6 +27,7 @@ const FLAG_BVH: u32 = 2u;
 const FLAG_MORTON: u32 = 4u;
 const FLAG_BACKGROUND: u32 = 8u;
 const FLAG_STAR_LIGHT: u32 = 16u;
+const FLAG_ACCRETION_DISK: u32 = 32u;
 
 // Bits del campo `flags` de cada SpotLight.
 const SPOT_FLAG_ENABLED: u32 = 1u;
@@ -36,6 +37,13 @@ const SPOT_FLAG_PARALLEL: u32 = 2u;
 const VIEW_NORMAL: u32 = 0u;
 const VIEW_HEAT_STEPS: u32 = 1u;
 const VIEW_HEAT_BVH: u32 = 2u;
+
+// Tipos de patrón procedural en Material.
+const PATTERN_NONE: u32 = 0u;
+const PATTERN_BANDS: u32 = 1u;
+const PATTERN_NOISE: u32 = 2u;
+const PATTERN_SPOTLIGHT: u32 = 3u;
+const PATTERN_ACCRETION_DISK: u32 = 4u;
 
 // -----------------------------------------------------------------------------
 //  SpotLight (64 bytes): una fuente RGB independiente (R, G o B).

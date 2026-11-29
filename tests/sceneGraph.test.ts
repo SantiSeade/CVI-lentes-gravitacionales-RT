@@ -83,5 +83,20 @@ describe('Grafo de escena (sceneGraph.ts)', () => {
       expect(p[2]).toBeCloseTo(0.7, 4);
     }
   });
+
+  it('permite activar el disco de acreción opcional y verificar su geometría y alternancia', () => {
+    const scene = createSolarSystem({ icosphereSubdivisions: 2, enableAccretionDisk: true });
+    expect(scene.accretionDiskNode).toBeDefined();
+    expect(scene.accretionDiskNode?.enabled).toBe(true);
+
+    scene.graph.update(0);
+    const instancesOn = scene.graph.collectInstances();
+    expect(instancesOn.length).toBe(11); // 10 cuerpos celestes + 1 disco de acreción
+
+    // Al apagarlo, se excluye de las instancias
+    scene.accretionDiskNode!.enabled = false;
+    const instancesOff = scene.graph.collectInstances();
+    expect(instancesOff.length).toBe(10);
+  });
 });
 

@@ -27,6 +27,7 @@ import { instanceWorldBounds, packInstances, packMaterials, type Instance } from
 import type { BlackHoleInstance, SceneGraph } from '../scene/sceneGraph';
 import {
   BVH_NODE,
+  FLAG_ACCRETION_DISK,
   FLAG_BACKGROUND,
   FLAG_BVH,
   FLAG_GRAVITY,
@@ -264,6 +265,7 @@ export interface FrameParamsInput {
   mortonEnabled: boolean;
   backgroundEnabled: boolean;
   starEnabled: boolean;
+  accretionDiskEnabled?: boolean;
   spotlights: SpotLightInput[];
   viewMode: number;
   stepK: number;
@@ -312,6 +314,7 @@ export function updateDynamicBuffers(
   if (params.mortonEnabled) flags |= FLAG_MORTON;
   if (params.backgroundEnabled) flags |= FLAG_BACKGROUND;
   if (params.starEnabled) flags |= FLAG_STAR_LIGHT;
+  if (params.accretionDiskEnabled) flags |= FLAG_ACCRETION_DISK;
 
   const tilesX = Math.ceil(params.imageWidth / 8);
   const tilesY = Math.ceil(params.imageHeight / 8);

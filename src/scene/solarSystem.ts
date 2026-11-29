@@ -21,8 +21,8 @@
 //  TODO(ext): añadir cinturón de asteroides instanciado (cientos de instancias
 //  compartiendo una malla irregular) y naves cargadas desde `.obj`.
 // =============================================================================
-import { createIcosphere } from '../geometry/primitives';
-import { PATTERN_BANDS, PATTERN_NOISE, PATTERN_NONE, PATTERN_SPOTLIGHT } from './instances';
+import { createAccretionDiskMesh, createIcosphere } from '../geometry/primitives';
+import { PATTERN_ACCRETION_DISK, PATTERN_BANDS, PATTERN_NOISE, PATTERN_NONE, PATTERN_SPOTLIGHT } from './instances';
 import { Orbit, SceneGraph, SceneNode, Spin } from './sceneGraph';
 
 export interface SolarSystemScene {
@@ -33,6 +33,8 @@ export interface SolarSystemScene {
   spotlightNodes: [SceneNode, SceneNode, SceneNode];
   /** Nodo del segundo agujero negro (se puede activar/desactivar en tiempo de ejecución). */
   secondaryBlackHoleNode: SceneNode;
+  /** Nodo del disco de acreción del agujero negro central (opcional). */
+  accretionDiskNode?: SceneNode;
   /** Radio característico de escape de la escena (unidades de rs). */
   escapeRadius: number;
 }
@@ -42,6 +44,8 @@ export interface SolarSystemOptions {
   icosphereSubdivisions?: number;
   /** Si true, el segundo agujero negro empieza activo. */
   enableSecondaryBlackHole?: boolean;
+  /** Si true, añade el disco de acreción alrededor del agujero negro principal. */
+  enableAccretionDisk?: boolean;
 }
 
 /**
@@ -261,6 +265,30 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     createSpotNode(2, 'B', [0.0, 0.0, 1.0]),
   ];
 
+  // ---- Disco de acreción del agujero negro principal (opcional) -------------
+  let accretionDiskNode: SceneNode | undefined;
+  if (opts.enableAccretionDisk) {
+    const diskMesh = createAccretionDiskMesh(2.2, 8.5, 16, 64);
+    const diskMeshId = graph.addMesh(diskMesh);
+    const matAccretion = graph.addMaterial({
+      name: 'primary-accretion-disk',
+      baseColor: [1.0, 0.85, 0.55],
+      secondaryColor: [0.95, 0.38, 0.08],
+      pattern: PATTERN_ACCRETION_DISK,
+      patternScale: 1.0,
+      emission: [1.0, 0.72, 0.35],
+      emissionStrength: 2.2,
+    });
+    accretionDiskNode = graph.root.addChild(
+      new SceneNode('accretion-disk', {
+        position: [0, 0, 0],
+        meshId: diskMeshId,
+        materialId: matAccretion,
+        animators: [new Spin(24.0, [0, 1, 0])],
+      }),
+    );
+  }
+
   // Inicializar matrices en t = 0 para que la escena sea consultable de inmediato.
   graph.update(0);
 
@@ -269,6 +297,7 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
     starNode,
     spotlightNodes,
     secondaryBlackHoleNode,
+    accretionDiskNode,
     escapeRadius: 600.0,
   };
 }
