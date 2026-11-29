@@ -41,11 +41,8 @@ export interface GpuRequirements {
 export class GpuUnavailableError extends Error {}
 
 /**
- * Pide adaptador y dispositivo, comprueba límites y configura el canvas.
- *
- * Por qué pedimos `requiredLimits` explícitos: WebGPU entrega por defecto los
- * límites MÍNIMOS garantizados, aunque el hardware soporte más. Si queremos un
- * storage buffer más grande que el mínimo hay que pedirlo al crear el device.
+ * Pide adaptador y dispositivo, comprueba los límites mínimos requeridos y
+ * configura el contexto WebGPU del canvas.
  */
 export async function initGpu(canvas: HTMLCanvasElement, req: GpuRequirements): Promise<GpuContext> {
   if (!('gpu' in navigator) || !navigator.gpu) {

@@ -8,15 +8,16 @@
 //      - 1 agujero negro principal en el origen (rs = 1.0).
 //      - 1 segundo agujero negro compañero opcional en órbita (rs = 0.45),
 //        para demostrar la aproximación multi-agujero negro de la sección 5.
-//      - 1 estrella emisiva que ilumina la escena (y cuya luz también se curva).
-//      - 6 planetas con radios entre 2.2 y 12 unidades, órbitas entre 18 y 210
+//      - 1 disco de acreción opcional alrededor del agujero negro principal
+//        (emisor incandescente y fuente de luz para los planetas).
+//      - 6 planetas con radios entre 2.2 y 11.5 unidades, órbitas entre 18 y 210
 //        unidades, distintas inclinaciones, velocidades y patrones procedurales.
 //      - 3 lunas en jerarquía de tres niveles (raíz → pivote planeta → pivote
 //        luna → cuerpo luna), que heredan automáticamente la órbita del planeta.
+//      - 3 emisores spotlight RGB (esféricos o cilíndricos, apagados por defecto).
 //
-//    TODOS los cuerpos esféricos (estrella, 6 planetas y 3 lunas = 10 instancias)
-//    comparten UNA SOLA malla `Mesh` (icosfera subdividida). Esa malla se sube
-//    una única vez a la GPU.
+//    Todos los planetas y lunas (9 instancias) comparten UNA sola malla de
+//    icosfera subida una única vez a la GPU mediante instanciación.
 //
 //  TODO(ext): añadir cinturón de asteroides instanciado (cientos de instancias
 //  compartiendo una malla irregular) y naves cargadas desde `.obj`.

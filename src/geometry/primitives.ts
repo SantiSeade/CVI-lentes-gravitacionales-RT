@@ -1,5 +1,5 @@
 // =============================================================================
-//  primitives.ts — Generador de primitivas: icosfera.
+//  primitives.ts — Generadores de mallas 3D: icosfera, disco de acreción y cilindro.
 // =============================================================================
 //  ¿Por qué una icosfera y no una esfera UV (latitud/longitud)?
 //    La esfera UV concentra triángulos diminutos en los polos y triángulos

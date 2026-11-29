@@ -106,6 +106,8 @@ fn finalize_hit(
   t: f32,
   u: f32,
   v: f32,
+  p0_world: vec3f,
+  d_world: vec3f,
   p0_local: vec3f,
   d_local: vec3f,
   visited: u32,
@@ -119,9 +121,9 @@ fn finalize_hit(
   let w = 1.0 - u - v;
   let n_local = normalize(w * n0 + u * n1 + v * n2);
   let local_pos = p0_local + t * d_local;
-  let world_pos = (inst.world_from_local * vec4f(local_pos, 1.0)).xyz;
-  // Para transformaciones con rotación y escala uniforme (planetas/lunas),
-  // transformar la normal con la parte lineal 3×3 y normalizar es exacto.
+  // Por la invariancia afín del parámetro `t`, p0_world + t·d_world evita multiplicar por world_from_local.
+  let world_pos = p0_world + t * d_world;
+  // Para transformaciones con rotación y escala uniforme, la parte lineal 3×3 preserva la normal.
   let world_normal = normalize((inst.world_from_local * vec4f(n_local, 0.0)).xyz);
 
   var out: HitInfo;
@@ -136,73 +138,7 @@ fn finalize_hit(
 }
 
 // -----------------------------------------------------------------------------
-//  3. Recorrido del BLAS de una instancia con pila explícita (sin recursión)
-// -----------------------------------------------------------------------------
-fn traverse_blas(
-  p0_local: vec3f,
-  d_local: vec3f,
-  mesh: MeshInfo,
-  t_max_in: f32,
-) -> vec4f {
-  // Devuelve (best_t, best_u, best_v, bitcast<f32>(best_tri)), más el conteo de
-  // nodos en una variable global al hilo (se suma en el llamador).
-  let inv_d = safe_inv_dir(d_local);
-  var stack: array<u32, 32>;
-  var sp: u32 = 0u;
-  stack[sp] = mesh.blas_offset;
-  sp = sp + 1u;
-
-  var best_t = t_max_in;
-  var best_u = 0.0;
-  var best_v = 0.0;
-  var best_tri: u32 = 0xffffffffu;
-
-  while (sp > 0u) {
-    sp = sp - 1u;
-    let node_idx = stack[sp];
-    let node = blas_nodes[node_idx];
-
-    if (intersect_aabb(p0_local, inv_d, node.aabb_min, node.aabb_max, best_t) >= 1e29) {
-      continue;
-    }
-
-    if (node.count > 0u) {
-      for (var i = 0u; i < node.count; i = i + 1u) {
-        let tri = node.right_or_first + i;
-        let v0 = vertices[mesh.vertex_offset + indices[tri * 3u + 0u]].position.xyz;
-        let v1 = vertices[mesh.vertex_offset + indices[tri * 3u + 1u]].position.xyz;
-        let v2 = vertices[mesh.vertex_offset + indices[tri * 3u + 2u]].position.xyz;
-        let tuv = intersect_triangle(p0_local, d_local, v0, v1, v2, best_t);
-        if (tuv.x < best_t) {
-          best_t = tuv.x;
-          best_u = tuv.y;
-          best_v = tuv.z;
-          best_tri = tri;
-        }
-      }
-    } else if (sp + 2u <= BVH_STACK_SIZE) {
-      let left_idx = node_idx + 1u;
-      let right_idx = node.right_or_first;
-      let left_node = blas_nodes[left_idx];
-      let right_node = blas_nodes[right_idx];
-      let t_left = intersect_aabb(p0_local, inv_d, left_node.aabb_min, left_node.aabb_max, best_t);
-      let t_right = intersect_aabb(p0_local, inv_d, right_node.aabb_min, right_node.aabb_max, best_t);
-
-      // Empujar primero el hijo más lejano para extraer primero el más cercano.
-      if (t_left < t_right) {
-        if (t_right < 1e29) { stack[sp] = right_idx; sp = sp + 1u; }
-        if (t_left < 1e29)  { stack[sp] = left_idx;  sp = sp + 1u; }
-      } else {
-        if (t_left < 1e29)  { stack[sp] = left_idx;  sp = sp + 1u; }
-        if (t_right < 1e29) { stack[sp] = right_idx; sp = sp + 1u; }
-      }
-    }
-  }
-  return vec4f(best_t, best_u, best_v, bitcast<f32>(best_tri));
-}
-
-// -----------------------------------------------------------------------------
-//  4. Recorrido completo del segmento [p0_world, p1_world] (BVH vs Fuerza Bruta)
+//  3. Recorrido completo del segmento [p0_world, p1_world] (BVH vs Fuerza Bruta)
 // -----------------------------------------------------------------------------
 fn intersect_scene_segment(p0_world: vec3f, p1_world: vec3f) -> HitInfo {
   var result: HitInfo;
@@ -267,8 +203,16 @@ fn intersect_scene_segment(p0_world: vec3f, p1_world: vec3f) -> HitInfo {
 
     var tlas_stack: array<u32, 32>;
     var sp: u32 = 0u;
-    tlas_stack[sp] = 0u;
-    sp = sp + 1u;
+    // La raíz ya pasó intersect_aabb: si es nodo interno, empujamos directamente sus hijos.
+    if (root_node.count == 0u) {
+      visited = 1u;
+      tlas_stack[0] = root_node.right_or_first;
+      tlas_stack[1] = 1u;
+      sp = 2u;
+    } else {
+      tlas_stack[0] = 0u;
+      sp = 1u;
+    }
 
     while (sp > 0u) {
       sp = sp - 1u;
@@ -351,7 +295,7 @@ fn intersect_scene_segment(p0_world: vec3f, p1_world: vec3f) -> HitInfo {
   if (best_tri != 0xffffffffu) {
     let inst = instances[best_inst];
     let mesh = mesh_infos[inst.mesh_id];
-    return finalize_hit(inst, mesh, best_tri, best_t, best_u, best_v, best_p0_local, best_d_local, visited);
+    return finalize_hit(inst, mesh, best_tri, best_t, best_u, best_v, p0_world, d_world, best_p0_local, best_d_local, visited);
   }
 
   result.bvh_nodes_visited = visited;

@@ -3,8 +3,9 @@
 // =============================================================================
 //  Orquesta todas las piezas del proyecto:
 //    1. Inicializa WebGPU y verifica los límites del dispositivo (`device.ts`).
-//    2. Construye el sistema solar con 1 malla de icosfera compartida por la
-//       estrella, los 6 planetas y las 3 lunas (`solarSystem.ts`).
+//    2. Construye el sistema planetario alrededor del agujero negro: 6 planetas,
+//       3 lunas, disco de acreción luminoso y 3 emisores spotlight cilíndricos
+//       (`solarSystem.ts`).
 //    3. Sube la geometría estática y su BLAS (ordenado por Morton) UNA sola vez
 //       a la GPU (`buffers.ts`).
 //    4. Compila los shaders WGSL concatenados y crea los pipelines de cómputo
@@ -134,6 +135,9 @@ async function main(): Promise<void> {
 
   // ---- Bucle de animación y renderizado -------------------------------------
   let lastWallTime = performance.now();
+  const spotDist = 162.0;
+  const forwardZ = vec3.fromValues(0, 0, 1);
+  const spotDir = vec3.create();
 
   const frame = (now: number): void => {
     const dt = Math.min(0.1, (now - lastWallTime) / 1000);
@@ -143,9 +147,6 @@ async function main(): Promise<void> {
     }
 
     // 1. Sincronizar visibilidad y orientación esférica de las 3 fuentes spotlight (R, G, B).
-    const spotDist = 162.0;
-    const forwardZ = vec3.fromValues(0, 0, 1);
-    const spotDir = vec3.create();
     const spotInputs = simState.spotlights.map((sp, idx) => {
       const node = solar.spotlightNodes[idx];
       node.enabled = sp.enabled;

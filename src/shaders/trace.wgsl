@@ -60,6 +60,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3u) {
   var color = vec3f(0.0);
   var steps_taken: u32 = 0u;
   var total_bvh_visited: u32 = 0u;
+  let escape_r2 = frame.escape_r * frame.escape_r;
 
   // ---- 2. Bucle de integración geodésica + intersección de micro-segmentos --
   for (var step_idx = 0u; step_idx < frame.max_steps; step_idx = step_idx + 1u) {
@@ -72,8 +73,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3u) {
       break;
     }
 
-    let r_origin = length(s.p);
-    if (r_origin > frame.escape_r && dot(s.p, s.v) > 0.0) {
+    if (dot(s.p, s.p) > escape_r2 && dot(s.p, s.v) > 0.0) {
       color = shade_background(s.v);
       break;
     }

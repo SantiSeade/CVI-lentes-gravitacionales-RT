@@ -8,6 +8,7 @@
 //    --------------------------------------------------------------------------
 //    Arrastrar ratón       Orbitar la cámara alrededor del agujero negro
 //    Rueda del ratón       Acercar / alejar la cámara
+//    Presets               Estándar · Anillo Einstein · Arcos RGB · Binario + Disco
 //    Botón Gravedad (G)    Gravedad ON / OFF (luz curva vs luz recta)
 //    Botón Tiempo (Esp.)   Pausar / reanudar el tiempo de la escena
 //    Botón 2.º BH (2)      Activar / desactivar el 2.º agujero negro en órbita
@@ -15,16 +16,14 @@
 //    Botón Disco (D)       Activar / desactivar disco de acreción
 //    Botón Texturas (T)    Mostrar / ocultar texturas de los planetas
 //    Botón Stats (P)       Mostrar / ocultar estadísticas de rendimiento
-//    Pestañas R / G / B    Seleccionar una de las 3 fuentes spotlight (RGB)
+//    Desplegable Spotlights (R / G / B):
 //      └─ Estado (L)       Encender / apagar la fuente seleccionada
 //      └─ Emisión          Alternar entre Cono y Rayos paralelos
 //      └─ Cantidad de luz  Intensidad emitida por esa fuente (0.0 .. 4.0)
 //      └─ Ángulo del cono  Apertura del cono (5° .. 65°)
 //      └─ Ángulo plano     Elevación respecto al plano XZ (-85° .. 85°)
 //      └─ Rotación BH      Ángulo alrededor del agujero negro (0° .. 360°)
-//    Botones Vista (H)     Normal / Mapa de calor RK4 / Mapa de calor BVH
-//    Slider Factor K       Ajustar factor K del paso adaptativo (0.015 .. 0.250)
-//    Slider Máx. pasos     Ajustar MAX_STEPS del integrador (100 .. 900)
+//    Atajos técnicos       B (BVH) · M (Morton) · H (Vista calor) · [ / ] (Factor K)
 // =============================================================================
 import type { Vec3 } from '../geometry/mesh';
 import { VIEW_HEAT_BVH, VIEW_HEAT_STEPS, VIEW_NORMAL } from '../gpu/layouts';
@@ -305,7 +304,7 @@ export function attachControls(
       <div class="ctrl-slider-head">
         <span class="ctrl-label">Escenas rápidas (Presets)</span>
       </div>
-      <div class="ctrl-seg" style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 0;">
+      <div class="ctrl-seg ctrl-presets">
         <button id="btn-preset-default" type="button">Estándar</button>
         <button id="btn-preset-einstein" type="button">Anillo Einstein</button>
         <button id="btn-preset-rgb" type="button">Arcos RGB</button>
@@ -349,7 +348,7 @@ export function attachControls(
     </div>
 
     <details id="spot-details" class="ctrl-slider-block">
-      <summary class="ctrl-slider-head" style="cursor: pointer; user-select: none;">
+      <summary class="ctrl-slider-head ctrl-summary">
         <span class="ctrl-label">Fuentes Spotlight (RGB)</span>
         <span id="spot-arrow" class="ctrl-hint" style="margin: 0; font-size: 13px;">▸</span>
       </summary>

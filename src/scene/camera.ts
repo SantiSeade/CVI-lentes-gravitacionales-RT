@@ -41,6 +41,14 @@ export class OrbitCamera {
   readonly minDistance = 3.0;
   readonly maxDistance = 260.0;
 
+  // Vectores reutilizables para evitar asignaciones en cada fotograma.
+  private readonly tmpPos = vec3.create();
+  private readonly tmpTgt = vec3.create();
+  private readonly tmpFwd = vec3.create();
+  private readonly tmpRight = vec3.create();
+  private readonly tmpUp = vec3.create();
+  private readonly worldUp = vec3.fromValues(0, 1, 0);
+
   /** Gira la cámara según un desplazamiento de ratón (en radianes). */
   orbit(deltaAzimuth: number, deltaElevation: number): void {
     this.azimuth += deltaAzimuth;
@@ -60,16 +68,16 @@ export class OrbitCamera {
     const ca = Math.cos(this.azimuth);
     const sa = Math.sin(this.azimuth);
 
-    const pos = vec3.fromValues(
+    const pos = vec3.set(
+      this.tmpPos,
       this.target[0] + this.distance * ce * sa,
       this.target[1] + this.distance * se,
       this.target[2] - this.distance * ce * ca,
     );
-    const tgt = vec3.fromValues(this.target[0], this.target[1], this.target[2]);
-    const fwd = vec3.normalize(vec3.create(), vec3.subtract(vec3.create(), tgt, pos));
-    const worldUp = vec3.fromValues(0, 1, 0);
-    const right = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), worldUp, fwd));
-    const up = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), fwd, right));
+    const tgt = vec3.set(this.tmpTgt, this.target[0], this.target[1], this.target[2]);
+    const fwd = vec3.normalize(this.tmpFwd, vec3.subtract(this.tmpFwd, tgt, pos));
+    const right = vec3.normalize(this.tmpRight, vec3.cross(this.tmpRight, this.worldUp, fwd));
+    const up = vec3.normalize(this.tmpUp, vec3.cross(this.tmpUp, fwd, right));
 
     return {
       position: [pos[0], pos[1], pos[2]],

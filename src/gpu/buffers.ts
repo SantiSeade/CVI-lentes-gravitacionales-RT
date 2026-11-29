@@ -133,6 +133,10 @@ export interface SceneGpuBuffers {
     blasNodeCount: number;
   };
   meshLocalBounds: Aabb[];
+  meshTriangleCounts: number[];
+  /** Buffers reutilizables en CPU para empaquetar uniforms sin asignar memoria cada fotograma. */
+  frameScratch: { buf: ArrayBuffer; f32: Float32Array; u32: Uint32Array };
+  presentScratch: Uint32Array;
   imageWidth: number;
   imageHeight: number;
   maxInstancesCapacity: number;
@@ -217,6 +221,8 @@ export function createSceneBuffers(
     throw new Error('Inconsistencia interna en el tamaño de los buffers estáticos.');
   }
 
+  const frameBuf = new ArrayBuffer(FRAME_UNIFORMS.size);
+
   return {
     frameUniformBuffer,
     presentUniformBuffer,
@@ -234,6 +240,13 @@ export function createSceneBuffers(
       blasNodeCount: packed.totalBlasNodes,
     },
     meshLocalBounds: packed.meshLocalBounds,
+    meshTriangleCounts: graph.meshes.map((m) => m.triangleCount),
+    frameScratch: {
+      buf: frameBuf,
+      f32: new Float32Array(frameBuf),
+      u32: new Uint32Array(frameBuf),
+    },
+    presentScratch: new Uint32Array(PRESENT_UNIFORMS.size / 4),
     imageWidth,
     imageHeight,
     maxInstancesCapacity,
@@ -324,14 +337,16 @@ export function updateDynamicBuffers(
   const threadCount = params.mortonEnabled ? tilesX * tilesY * 64 : params.imageWidth * params.imageHeight;
 
   // Escala del mapa de calor de nodos BVH: en modo BVH ~160 nodos es caliente;
-  // en fuerza bruta escalamos al total de triángulos para que el gradiente sea legible.
-  const totalTrianglesInScene = instances.length * buffers.staticStats.trianglesPerMesh;
+  // en fuerza bruta escalamos al total exacto de triángulos activos.
+  let totalTrianglesInScene = 0;
+  for (let i = 0; i < instances.length; i++) {
+    totalTrianglesInScene += buffers.meshTriangleCounts[instances[i].meshId] ?? 0;
+  }
   const heatMax = params.bvhEnabled ? 180.0 : Math.max(1000.0, totalTrianglesInScene);
 
-  // 3. Empaquetar FrameUniforms (224 bytes).
-  const frameBuf = new ArrayBuffer(FRAME_UNIFORMS.size);
-  const f32 = new Float32Array(frameBuf);
-  const u32 = new Uint32Array(frameBuf);
+  // 3. Empaquetar FrameUniforms (416 bytes) reutilizando el buffer scratch de CPU.
+  const { buf: frameBuf, f32, u32 } = buffers.frameScratch;
+  u32.fill(0);
   const o = FRAME_UNIFORMS.offsets;
 
   f32.set(params.camera.position, o.cam_pos / 4);
@@ -397,7 +412,7 @@ export function updateDynamicBuffers(
   device.queue.writeBuffer(buffers.frameUniformBuffer, 0, frameBuf);
 
   // 4. Empaquetar PresentUniforms (32 bytes).
-  const presentBuf = new Uint32Array(PRESENT_UNIFORMS.size / 4);
+  const presentBuf = buffers.presentScratch;
   presentBuf[0] = params.imageWidth;
   presentBuf[1] = params.imageHeight;
   presentBuf[2] = params.canvasWidth;

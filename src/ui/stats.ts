@@ -35,19 +35,21 @@ export class StatsOverlay {
     this.lastFrameTime = now;
     this.smoothedFrameMs = this.smoothedFrameMs * 0.9 + dtMs * 0.1;
 
-    // Actualizar el DOM ~6 veces por segundo para no ensuciar el perfilado.
+    // Actualizar el DOM ~6 veces por segundo y solo cuando el panel es visible.
     if (now - this.lastDomUpdate < 160) return;
     this.lastDomUpdate = now;
+    if (window.getComputedStyle(this.container).display === 'none') return;
 
     const fps = 1000 / Math.max(0.1, this.smoothedFrameMs);
     const totalBvhNodes = counters.blasNodeCount + counters.tlasNodeCount;
+    const meshWord = counters.uniqueMeshes === 1 ? 'malla' : 'mallas';
 
     this.container.innerHTML = `
       <h3>Estadísticas en tiempo real</h3>
       <table>
         <tr><td>Rendimiento</td><td><b>${fps.toFixed(1)} FPS</b> (${this.smoothedFrameMs.toFixed(2)} ms/frame)</td></tr>
         <tr><td>Resolución rayos</td><td>${counters.imageWidth} × ${counters.imageHeight} px</td></tr>
-        <tr><td>Instancias / Mallas GPU</td><td>${counters.instanceCount} inst. → <b>${counters.uniqueMeshes} malla</b></td></tr>
+        <tr><td>Instancias / Mallas GPU</td><td>${counters.instanceCount} inst. → <b>${counters.uniqueMeshes} ${meshWord}</b></td></tr>
         <tr><td>Triángulos (malla / escena)</td><td>${counters.trianglesPerMesh.toLocaleString('es-CO')} / ${counters.totalTrianglesInScene.toLocaleString('es-CO')}</td></tr>
         <tr><td>Nodos BVH (TLAS + BLAS)</td><td>${counters.tlasNodeCount} + ${counters.blasNodeCount} = <b>${totalBvhNodes}</b></td></tr>
         <tr><td>Agujeros negros activos</td><td>${counters.blackHoleCount} (MAX_STEPS=${state.maxSteps})</td></tr>
