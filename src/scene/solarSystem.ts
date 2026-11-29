@@ -214,7 +214,7 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
   // ---- Indicadores visuales de los 3 Spotlights RGB (apagados por defecto) --
   const useCylinderSpot = opts.spotlightShape === 'cylinder';
   const spotlightMeshId = useCylinderSpot
-    ? graph.addMesh(createCylinderMesh(0.85, 2.6, 24, 'spotlight-cylinder'))
+    ? graph.addMesh(createCylinderMesh(0.85, 2.6, 16, 'spotlight-cylinder'))
     : sphereMeshId;
   const spotlightScale = useCylinderSpot ? 4.5 : 2.6;
 
@@ -249,7 +249,7 @@ export function createSolarSystem(opts: SolarSystemOptions = {}): SolarSystemSce
   // ---- Disco de acreción del agujero negro principal (opcional) -------------
   let accretionDiskNode: SceneNode | undefined;
   if (opts.enableAccretionDisk) {
-    const diskMesh = createAccretionDiskMesh(2.2, 8.5, 16, 64);
+    const diskMesh = createAccretionDiskMesh(2.2, 8.5, 8, 40);
     const diskMeshId = graph.addMesh(diskMesh);
     const matAccretion = graph.addMaterial({
       name: 'primary-accretion-disk',

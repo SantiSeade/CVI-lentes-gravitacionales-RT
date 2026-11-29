@@ -75,7 +75,7 @@ async function main(): Promise<void> {
 
   // ---- Escena inicial (icosfera subdividida + sistema planetario + disco) ----
   const solar = createSolarSystem({
-    icosphereSubdivisions: 4,
+    icosphereSubdivisions: 3,
     enableAccretionDisk: true,
     spotlightShape: 'cylinder',
   });
