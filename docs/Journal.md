@@ -57,4 +57,6 @@ Estado del proyecto:
 
 <img width="1917" height="851" alt="image" src="https://github.com/user-attachments/assets/48a441b3-73b3-41b8-b3ab-c29d92b0147b" />
 
+## Nov 30
 
+Se hicieron unos pequeños ajustes finales de controles que estaban causando bugs. Nada cambió visualmente. 
