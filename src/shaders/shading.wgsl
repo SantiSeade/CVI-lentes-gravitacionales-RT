@@ -1,5 +1,5 @@
 // =============================================================================
-//  shading.wgsl — Iluminación Lambert, disco de acreción, fondo celeste y mapas de calor.
+//  shading.wgsl — Iluminación Lambert, disco de acreción y fondo celeste.
 // =============================================================================
 //  ¿Qué calcula este archivo?
 //    1. `shade_background(dir)`: la esfera celeste con rejilla de latitud/longitud
@@ -8,8 +8,6 @@
 //       impactada (patrones procedurales de planetas, disco de acreción con
 //       rotación kepleriana, emisores spotlight cilíndricos, emisión directa e
 //       iluminación difusa Lambert de todas las fuentes activas).
-//    3. `heatmap_color(value, max_value)`: rampa térmica (azul → cian → verde →
-//       amarillo → rojo) para visualizar el coste por píxel (pasos RK4 o BVH).
 // =============================================================================
 
 const DISK_INNER_R: f32 = 2.2;
@@ -182,19 +180,5 @@ fn shade_surface(hit: HitInfo, ray_dir: vec3f) -> vec3f {
   }
 
   return albedo * lighting;
-}
-
-// Rampa de falso color para los dos modos de mapa de calor (`H`).
-fn heatmap_color(val: f32, max_val: f32) -> vec3f {
-  let t = clamp(val / max(max_val, 1.0), 0.0, 1.0);
-  let c0 = vec3f(0.05, 0.08, 0.35);
-  let c1 = vec3f(0.0, 0.65, 0.85);
-  let c2 = vec3f(0.15, 0.85, 0.25);
-  let c3 = vec3f(0.98, 0.82, 0.1);
-  let c4 = vec3f(0.95, 0.15, 0.1);
-  if (t < 0.25) { return mix(c0, c1, t * 4.0); }
-  if (t < 0.50) { return mix(c1, c2, (t - 0.25) * 4.0); }
-  if (t < 0.75) { return mix(c2, c3, (t - 0.50) * 4.0); }
-  return mix(c3, c4, (t - 0.75) * 4.0);
 }
 

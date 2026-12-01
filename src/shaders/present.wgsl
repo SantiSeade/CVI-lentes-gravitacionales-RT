@@ -7,12 +7,10 @@
 //    que aquí vinculamos ese mismo buffer como `var<storage, read> image_ro` y
 //    dibujamos un único triángulo a pantalla completa.
 //
-//    Si la bandera `FLAG_MORTON` está activa, el compute shader escribió los
-//    píxeles en orden Z de bloques 8×8; el fragment shader convierte `(x, y)`
-//    al mismo índice Morton para reconstruir la imagen exacta en pantalla.
+//    El compute shader escribe los píxeles en orden Z de bloques 8×8; el
+//    fragment shader convierte `(x, y)` al mismo índice Morton para reconstruir
+//    la imagen exacta en pantalla.
 // =============================================================================
-
-const PRESENT_FLAG_MORTON: u32 = 4u;
 
 struct PresentUniforms {
   image_size: vec2u,
@@ -39,10 +37,7 @@ fn morton_2d_fs(x: u32, y: u32) -> u32 {
   return expand_bits_2d_fs(x) | (expand_bits_2d_fs(y) << 1u);
 }
 
-fn present_pixel_index(x: u32, y: u32, w: u32, h: u32, use_morton: bool) -> u32 {
-  if (!use_morton) {
-    return y * w + x;
-  }
+fn present_pixel_index(x: u32, y: u32, w: u32, h: u32) -> u32 {
   let tiles_x = (w + 7u) / 8u;
   let tile_x = x >> 3u;
   let tile_y = y >> 3u;
@@ -74,8 +69,7 @@ fn fs(@builtin(position) frag_coord: vec4f) -> @location(0) vec4f {
 
   let x = min(u32(frag_coord.x * f32(w) / f32(cw)), w - 1u);
   let y = min(u32(frag_coord.y * f32(h) / f32(ch)), h - 1u);
-  let use_morton = (present.flags & PRESENT_FLAG_MORTON) != 0u;
-  let idx = present_pixel_index(x, y, w, h, use_morton);
+  let idx = present_pixel_index(x, y, w, h);
   return image_ro[idx];
 }
 

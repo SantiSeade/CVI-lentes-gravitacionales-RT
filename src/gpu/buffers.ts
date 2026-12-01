@@ -29,9 +29,7 @@ import {
   BVH_NODE,
   FLAG_ACCRETION_DISK,
   FLAG_BACKGROUND,
-  FLAG_BVH,
   FLAG_GRAVITY,
-  FLAG_MORTON,
   FLAG_PLANET_TEXTURES,
   FLAG_STAR_LIGHT,
   FRAME_UNIFORMS,
@@ -275,14 +273,11 @@ export interface FrameParamsInput {
   lightColor: Vec3;
   ambient: number;
   gravityEnabled: boolean;
-  bvhEnabled: boolean;
-  mortonEnabled: boolean;
   backgroundEnabled: boolean;
   starEnabled: boolean;
   accretionDiskEnabled?: boolean;
   planetTexturesEnabled?: boolean;
   spotlights: SpotLightInput[];
-  viewMode: number;
   stepK: number;
   dtMin: number;
   dtMaxRel: number;
@@ -322,11 +317,9 @@ export function updateDynamicBuffers(
   device.queue.writeBuffer(buffers.tlasBuffer, 0, flatTlas);
   device.queue.writeBuffer(buffers.instanceBuffer, 0, packedInst);
 
-  // 2. Banderas y número total de hilos a despachar (redondeado a bloques 8×8 si Morton está activo).
+  // 2. Banderas y número total de hilos a despachar (redondeado a bloques 8×8 en orden Morton).
   let flags = 0;
   if (params.gravityEnabled) flags |= FLAG_GRAVITY;
-  if (params.bvhEnabled) flags |= FLAG_BVH;
-  if (params.mortonEnabled) flags |= FLAG_MORTON;
   if (params.backgroundEnabled) flags |= FLAG_BACKGROUND;
   if (params.starEnabled) flags |= FLAG_STAR_LIGHT;
   if (params.accretionDiskEnabled) flags |= FLAG_ACCRETION_DISK;
@@ -334,15 +327,12 @@ export function updateDynamicBuffers(
 
   const tilesX = Math.ceil(params.imageWidth / 8);
   const tilesY = Math.ceil(params.imageHeight / 8);
-  const threadCount = params.mortonEnabled ? tilesX * tilesY * 64 : params.imageWidth * params.imageHeight;
+  const threadCount = tilesX * tilesY * 64;
 
-  // Escala del mapa de calor de nodos BVH: en modo BVH ~160 nodos es caliente;
-  // en fuerza bruta escalamos al total exacto de triángulos activos.
   let totalTrianglesInScene = 0;
   for (let i = 0; i < instances.length; i++) {
     totalTrianglesInScene += buffers.meshTriangleCounts[instances[i].meshId] ?? 0;
   }
-  const heatMax = params.bvhEnabled ? 180.0 : Math.max(1000.0, totalTrianglesInScene);
 
   // 3. Empaquetar FrameUniforms (416 bytes) reutilizando el buffer scratch de CPU.
   const { buf: frameBuf, f32, u32 } = buffers.frameScratch;
@@ -360,7 +350,6 @@ export function updateDynamicBuffers(
   f32.set(params.lightPos, o.light_pos / 4);
   f32[o.ambient / 4] = params.ambient;
   f32.set(params.lightColor, o.light_color / 4);
-  f32[o.heat_max / 4] = heatMax;
 
   u32[o.width / 4] = params.imageWidth;
   u32[o.height / 4] = params.imageHeight;
@@ -374,7 +363,6 @@ export function updateDynamicBuffers(
 
   const bhCount = Math.min(params.blackHoles.length, MAX_BLACK_HOLES);
   u32[o.bh_count / 4] = bhCount;
-  u32[o.view_mode / 4] = params.viewMode;
   u32[o.instance_count / 4] = instances.length;
   u32[o.thread_offset / 4] = 0;
   u32[o.thread_count / 4] = threadCount;

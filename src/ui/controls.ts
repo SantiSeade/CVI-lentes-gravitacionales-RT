@@ -23,10 +23,8 @@
 //      └─ Ángulo del cono  Apertura del cono (5° .. 65°)
 //      └─ Ángulo plano     Elevación respecto al plano XZ (-85° .. 85°)
 //      └─ Rotación BH      Ángulo alrededor del agujero negro (0° .. 360°)
-//    Atajos técnicos       B (BVH) · M (Morton) · H (Vista calor) · [ / ] (Factor K)
 // =============================================================================
 import type { Vec3 } from '../geometry/mesh';
-import { VIEW_HEAT_BVH, VIEW_HEAT_STEPS, VIEW_NORMAL } from '../gpu/layouts';
 import type { OrbitCamera } from '../scene/camera';
 
 export type PresetId = 'default' | 'einstein' | 'rgb' | 'binary';
@@ -45,8 +43,6 @@ export interface SpotlightChannelState {
 export interface SimulationState {
   gravityEnabled: boolean;
   paused: boolean;
-  bvhEnabled: boolean;
-  mortonEnabled: boolean;
   backgroundEnabled: boolean;
   accretionDiskEnabled: boolean;
   planetTexturesEnabled: boolean;
@@ -54,7 +50,6 @@ export interface SimulationState {
   activePreset: PresetId | null;
   activeSpotlightIndex: number;
   spotlights: [SpotlightChannelState, SpotlightChannelState, SpotlightChannelState];
-  viewMode: number;
   /** Factor `K` del paso adaptativo `dt = clamp(K*(d - rs) + dt_min, ...)`. */
   stepK: number;
   dtMin: number;
@@ -67,8 +62,6 @@ export function createDefaultSimState(): SimulationState {
   return {
     gravityEnabled: true,
     paused: false,
-    bvhEnabled: true,
-    mortonEnabled: true,
     backgroundEnabled: true,
     accretionDiskEnabled: true,
     planetTexturesEnabled: true,
@@ -107,24 +100,12 @@ export function createDefaultSimState(): SimulationState {
         azimuthDeg: 261,
       },
     ],
-    viewMode: VIEW_NORMAL,
     stepK: 0.08,
     dtMin: 0.015,
     dtMaxRel: 0.16,
     dtMaxAbs: 5.0,
     maxSteps: 450,
   };
-}
-
-export function viewModeLabel(mode: number): string {
-  switch (mode) {
-    case VIEW_HEAT_STEPS:
-      return 'Calor: pasos RK4';
-    case VIEW_HEAT_BVH:
-      return 'Calor: nodos BVH';
-    default:
-      return 'Normal (color)';
-  }
 }
 
 /** Aplica una configuración predeterminada de escena, cámara y luces. */
@@ -586,16 +567,6 @@ export function attachControls(
     } else if (e.code === 'Space') {
       e.preventDefault();
       state.paused = !state.paused;
-    } else if (key === 'b') {
-      state.bvhEnabled = !state.bvhEnabled;
-    } else if (key === 'm') {
-      state.mortonEnabled = !state.mortonEnabled;
-    } else if (key === 'h') {
-      state.viewMode = (state.viewMode + 1) % 3;
-    } else if (e.key === '[') {
-      state.stepK = Math.max(0.015, +(state.stepK - 0.005).toFixed(3));
-    } else if (e.key === ']') {
-      state.stepK = Math.min(0.25, +(state.stepK + 0.005).toFixed(3));
     } else if (e.key === '2') {
       state.secondaryBlackHoleEnabled = !state.secondaryBlackHoleEnabled;
       onToggleSecondaryBh?.(state.secondaryBlackHoleEnabled);

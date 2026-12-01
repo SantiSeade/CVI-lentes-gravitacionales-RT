@@ -50,10 +50,6 @@ La interfaz incluye un **panel interactivo** a la derecha con **escenas rápidas
 | **Texturas planetas (`T`)**  | Alternar entre texturas procedurales de los planetas y color **blanco sólido**                       |
 | **Estadísticas (`P`)**       | Mostrar / ocultar el panel de telemetría en tiempo real (oculto por defecto)                         |
 | **Spotlights RGB (`L`)**     | Sección desplegable para controlar los 3 proyectores cilíndricos (encendido, cono/paralelo, intensidad y orientación) |
-| **`B`**                      | Atajo técnico: alternar **BVH de dos niveles (TLAS + BLAS)** / **Fuerza bruta**                      |
-| **`M`**                      | Atajo técnico: alternar disposición **Morton 2D (orden Z)** / **Lineal** para los hilos y el buffer de imagen |
-| **`H`**                      | Atajo técnico: ciclar vista **Normal** → **Mapa de calor RK4** → **Mapa de calor nodos BVH**         |
-| **`[` y `]`**                | Atajo técnico: disminuir / aumentar el factor `K` del paso adaptativo                                |
 
 ---
 

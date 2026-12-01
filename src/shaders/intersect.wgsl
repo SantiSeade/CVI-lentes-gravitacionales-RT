@@ -1,5 +1,5 @@
 // =============================================================================
-//  intersect.wgsl — Intersección micro-segmento vs escena (BVH TLAS/BLAS y fuerza bruta).
+//  intersect.wgsl — Intersección micro-segmento vs escena (BVH TLAS + BLAS).
 // =============================================================================
 //  ¿Cómo choca un rayo curvo con una malla de triángulos?
 //    Cada paso del integrador RK4 mueve el fotón de `p0` a `p1`. Entre esos dos
@@ -27,7 +27,6 @@ struct HitInfo {
   world_normal: vec3f,
   local_pos: vec3f,
   material_id: u32,
-  bvh_nodes_visited: u32,
 }
 
 // -----------------------------------------------------------------------------
@@ -110,7 +109,6 @@ fn finalize_hit(
   d_world: vec3f,
   p0_local: vec3f,
   d_local: vec3f,
-  visited: u32,
 ) -> HitInfo {
   let i0 = mesh.vertex_offset + indices[tri_idx * 3u + 0u];
   let i1 = mesh.vertex_offset + indices[tri_idx * 3u + 1u];
@@ -133,18 +131,16 @@ fn finalize_hit(
   out.world_normal = world_normal;
   out.local_pos = local_pos;
   out.material_id = inst.material_id;
-  out.bvh_nodes_visited = visited;
   return out;
 }
 
 // -----------------------------------------------------------------------------
-//  3. Recorrido completo del segmento [p0_world, p1_world] (BVH vs Fuerza Bruta)
+//  3. Recorrido completo del segmento [p0_world, p1_world] (TLAS + BLAS)
 // -----------------------------------------------------------------------------
 fn intersect_scene_segment(p0_world: vec3f, p1_world: vec3f) -> HitInfo {
   var result: HitInfo;
   result.hit = false;
   result.t = 1.0;
-  result.bvh_nodes_visited = 0u;
 
   if (frame.instance_count == 0u) {
     return result;
@@ -158,147 +154,112 @@ fn intersect_scene_segment(p0_world: vec3f, p1_world: vec3f) -> HitInfo {
   var best_inst: u32 = 0xffffffffu;
   var best_p0_local = vec3f(0.0);
   var best_d_local = vec3f(0.0);
-  var visited: u32 = 0u;
 
-  // ---- Camino A: Fuerza bruta (bandera B desactivada) -----------------------
-  if ((frame.flags & FLAG_BVH) == 0u) {
-    for (var inst_idx = 0u; inst_idx < frame.instance_count; inst_idx = inst_idx + 1u) {
-      let inst = instances[inst_idx];
-      let mesh = mesh_infos[inst.mesh_id];
-      let p0_local = (inst.local_from_world * vec4f(p0_world, 1.0)).xyz;
-      let d_local = (inst.local_from_world * vec4f(d_world, 0.0)).xyz;
-      for (var t_idx = 0u; t_idx < mesh.triangle_count; t_idx = t_idx + 1u) {
-        visited = visited + 1u;
-        let tri = mesh.triangle_offset + t_idx;
-        let v0 = vertices[mesh.vertex_offset + indices[tri * 3u + 0u]].position.xyz;
-        let v1 = vertices[mesh.vertex_offset + indices[tri * 3u + 1u]].position.xyz;
-        let v2 = vertices[mesh.vertex_offset + indices[tri * 3u + 2u]].position.xyz;
-        let tuv = intersect_triangle(p0_local, d_local, v0, v1, v2, best_t);
-        if (tuv.x < best_t) {
-          best_t = tuv.x;
-          best_u = tuv.y;
-          best_v = tuv.z;
-          best_tri = tri;
-          best_inst = inst_idx;
-          best_p0_local = p0_local;
-          best_d_local = d_local;
-        }
-      }
-    }
+  // Descarte rápido sin divisiones ni pila si el segmento está fuera del volumen global de la escena.
+  let root_node = tlas_nodes[0];
+  let seg_min = min(p0_world, p1_world);
+  let seg_max = max(p0_world, p1_world);
+  if (any(seg_max < root_node.aabb_min) || any(seg_min > root_node.aabb_max)) {
+    return result;
+  }
+
+  let inv_d_world = safe_inv_dir(d_world);
+  if (intersect_aabb(p0_world, inv_d_world, root_node.aabb_min, root_node.aabb_max, best_t) >= 1e29) {
+    return result;
+  }
+
+  var tlas_stack: array<u32, 32>;
+  var sp: u32 = 0u;
+  // La raíz ya pasó intersect_aabb: si es nodo interno, empujamos directamente sus hijos.
+  if (root_node.count == 0u) {
+    tlas_stack[0] = root_node.right_or_first;
+    tlas_stack[1] = 1u;
+    sp = 2u;
   } else {
-    // ---- Camino B: Recorrido de dos niveles TLAS + BLAS ---------------------
-    // Descarte rápido sin divisiones ni pila si el segmento está fuera del volumen global de la escena.
-    let root_node = tlas_nodes[0];
-    let seg_min = min(p0_world, p1_world);
-    let seg_max = max(p0_world, p1_world);
-    if (any(seg_max < root_node.aabb_min) || any(seg_min > root_node.aabb_max)) {
-      return result;
+    tlas_stack[0] = 0u;
+    sp = 1u;
+  }
+
+  while (sp > 0u) {
+    sp = sp - 1u;
+    let node_idx = tlas_stack[sp];
+    let node = tlas_nodes[node_idx];
+
+    if (intersect_aabb(p0_world, inv_d_world, node.aabb_min, node.aabb_max, best_t) >= 1e29) {
+      continue;
     }
 
-    let inv_d_world = safe_inv_dir(d_world);
-    if (intersect_aabb(p0_world, inv_d_world, root_node.aabb_min, root_node.aabb_max, best_t) >= 1e29) {
-      result.bvh_nodes_visited = 1u;
-      return result;
-    }
+    if (node.count > 0u) {
+      for (var k = 0u; k < node.count; k = k + 1u) {
+        let inst_idx = node.right_or_first + k;
+        let inst = instances[inst_idx];
+        let mesh = mesh_infos[inst.mesh_id];
+        let p0_local = (inst.local_from_world * vec4f(p0_world, 1.0)).xyz;
+        let d_local = (inst.local_from_world * vec4f(d_world, 0.0)).xyz;
 
-    var tlas_stack: array<u32, 32>;
-    var sp: u32 = 0u;
-    // La raíz ya pasó intersect_aabb: si es nodo interno, empujamos directamente sus hijos.
-    if (root_node.count == 0u) {
-      visited = 1u;
-      tlas_stack[0] = root_node.right_or_first;
-      tlas_stack[1] = 1u;
-      sp = 2u;
-    } else {
-      tlas_stack[0] = 0u;
-      sp = 1u;
-    }
+        let inv_d_local = safe_inv_dir(d_local);
+        var blas_stack: array<u32, 32>;
+        var bsp: u32 = 0u;
+        blas_stack[bsp] = mesh.blas_offset;
+        bsp = bsp + 1u;
 
-    while (sp > 0u) {
-      sp = sp - 1u;
-      let node_idx = tlas_stack[sp];
-      visited = visited + 1u;
-      let node = tlas_nodes[node_idx];
+        while (bsp > 0u) {
+          bsp = bsp - 1u;
+          let b_idx = blas_stack[bsp];
+          let b_node = blas_nodes[b_idx];
 
-      if (intersect_aabb(p0_world, inv_d_world, node.aabb_min, node.aabb_max, best_t) >= 1e29) {
-        continue;
-      }
+          if (intersect_aabb(p0_local, inv_d_local, b_node.aabb_min, b_node.aabb_max, best_t) >= 1e29) {
+            continue;
+          }
 
-      if (node.count > 0u) {
-        for (var k = 0u; k < node.count; k = k + 1u) {
-          let inst_idx = node.right_or_first + k;
-          let inst = instances[inst_idx];
-          let mesh = mesh_infos[inst.mesh_id];
-          let p0_local = (inst.local_from_world * vec4f(p0_world, 1.0)).xyz;
-          let d_local = (inst.local_from_world * vec4f(d_world, 0.0)).xyz;
-
-          // Contamos los nodos del BLAS visitados para el mapa de calor.
-          let inv_d_local = safe_inv_dir(d_local);
-          var blas_stack: array<u32, 32>;
-          var bsp: u32 = 0u;
-          blas_stack[bsp] = mesh.blas_offset;
-          bsp = bsp + 1u;
-
-          while (bsp > 0u) {
-            bsp = bsp - 1u;
-            let b_idx = blas_stack[bsp];
-            visited = visited + 1u;
-            let b_node = blas_nodes[b_idx];
-
-            if (intersect_aabb(p0_local, inv_d_local, b_node.aabb_min, b_node.aabb_max, best_t) >= 1e29) {
-              continue;
+          if (b_node.count > 0u) {
+            for (var i = 0u; i < b_node.count; i = i + 1u) {
+              let tri = b_node.right_or_first + i;
+              let v0 = vertices[mesh.vertex_offset + indices[tri * 3u + 0u]].position.xyz;
+              let v1 = vertices[mesh.vertex_offset + indices[tri * 3u + 1u]].position.xyz;
+              let v2 = vertices[mesh.vertex_offset + indices[tri * 3u + 2u]].position.xyz;
+              let tuv = intersect_triangle(p0_local, d_local, v0, v1, v2, best_t);
+              if (tuv.x < best_t) {
+                best_t = tuv.x;
+                best_u = tuv.y;
+                best_v = tuv.z;
+                best_tri = tri;
+                best_inst = inst_idx;
+                best_p0_local = p0_local;
+                best_d_local = d_local;
+              }
             }
-
-            if (b_node.count > 0u) {
-              for (var i = 0u; i < b_node.count; i = i + 1u) {
-                let tri = b_node.right_or_first + i;
-                let v0 = vertices[mesh.vertex_offset + indices[tri * 3u + 0u]].position.xyz;
-                let v1 = vertices[mesh.vertex_offset + indices[tri * 3u + 1u]].position.xyz;
-                let v2 = vertices[mesh.vertex_offset + indices[tri * 3u + 2u]].position.xyz;
-                let tuv = intersect_triangle(p0_local, d_local, v0, v1, v2, best_t);
-                if (tuv.x < best_t) {
-                  best_t = tuv.x;
-                  best_u = tuv.y;
-                  best_v = tuv.z;
-                  best_tri = tri;
-                  best_inst = inst_idx;
-                  best_p0_local = p0_local;
-                  best_d_local = d_local;
-                }
-              }
-            } else if (bsp + 2u <= BVH_STACK_SIZE) {
-              let l_idx = b_idx + 1u;
-              let r_idx = b_node.right_or_first;
-              let l_node = blas_nodes[l_idx];
-              let r_node = blas_nodes[r_idx];
-              let t_l = intersect_aabb(p0_local, inv_d_local, l_node.aabb_min, l_node.aabb_max, best_t);
-              let t_r = intersect_aabb(p0_local, inv_d_local, r_node.aabb_min, r_node.aabb_max, best_t);
-              if (t_l < t_r) {
-                if (t_r < 1e29) { blas_stack[bsp] = r_idx; bsp = bsp + 1u; }
-                if (t_l < 1e29) { blas_stack[bsp] = l_idx; bsp = bsp + 1u; }
-              } else {
-                if (t_l < 1e29) { blas_stack[bsp] = l_idx; bsp = bsp + 1u; }
-                if (t_r < 1e29) { blas_stack[bsp] = r_idx; bsp = bsp + 1u; }
-              }
+          } else if (bsp + 2u <= BVH_STACK_SIZE) {
+            let l_idx = b_idx + 1u;
+            let r_idx = b_node.right_or_first;
+            let l_node = blas_nodes[l_idx];
+            let r_node = blas_nodes[r_idx];
+            let t_l = intersect_aabb(p0_local, inv_d_local, l_node.aabb_min, l_node.aabb_max, best_t);
+            let t_r = intersect_aabb(p0_local, inv_d_local, r_node.aabb_min, r_node.aabb_max, best_t);
+            if (t_l < t_r) {
+              if (t_r < 1e29) { blas_stack[bsp] = r_idx; bsp = bsp + 1u; }
+              if (t_l < 1e29) { blas_stack[bsp] = l_idx; bsp = bsp + 1u; }
+            } else {
+              if (t_l < 1e29) { blas_stack[bsp] = l_idx; bsp = bsp + 1u; }
+              if (t_r < 1e29) { blas_stack[bsp] = r_idx; bsp = bsp + 1u; }
             }
           }
         }
-      } else if (sp + 2u <= BVH_STACK_SIZE) {
-        tlas_stack[sp] = node.right_or_first;
-        sp = sp + 1u;
-        tlas_stack[sp] = node_idx + 1u;
-        sp = sp + 1u;
       }
+    } else if (sp + 2u <= BVH_STACK_SIZE) {
+      tlas_stack[sp] = node.right_or_first;
+      sp = sp + 1u;
+      tlas_stack[sp] = node_idx + 1u;
+      sp = sp + 1u;
     }
   }
 
   if (best_tri != 0xffffffffu) {
     let inst = instances[best_inst];
     let mesh = mesh_infos[inst.mesh_id];
-    return finalize_hit(inst, mesh, best_tri, best_t, best_u, best_v, p0_world, d_world, best_p0_local, best_d_local, visited);
+    return finalize_hit(inst, mesh, best_tri, best_t, best_u, best_v, p0_world, d_world, best_p0_local, best_d_local);
   }
 
-  result.bvh_nodes_visited = visited;
   return result;
 }
 

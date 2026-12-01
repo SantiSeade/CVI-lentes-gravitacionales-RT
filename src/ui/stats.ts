@@ -7,9 +7,9 @@
 //    - Instancias activas, mallas únicas en GPU (instanciación) y triángulos
 //      totales en la escena.
 //    - Nodos del BLAS (estático) y del TLAS (reconstruido cada fotograma).
-//    - Estado resumido de las banderas (Gravedad, BVH, Morton, Vista).
+//    - Estado de la gravedad (espacio curvo vs luz recta).
 // =============================================================================
-import { type SimulationState, viewModeLabel } from './controls';
+import { type SimulationState } from './controls';
 
 export interface FrameCounters {
   imageWidth: number;
@@ -53,8 +53,7 @@ export class StatsOverlay {
         <tr><td>Triángulos (malla / escena)</td><td>${counters.trianglesPerMesh.toLocaleString('es-CO')} / ${counters.totalTrianglesInScene.toLocaleString('es-CO')}</td></tr>
         <tr><td>Nodos BVH (TLAS + BLAS)</td><td>${counters.tlasNodeCount} + ${counters.blasNodeCount} = <b>${totalBvhNodes}</b></td></tr>
         <tr><td>Agujeros negros activos</td><td>${counters.blackHoleCount} (MAX_STEPS=${state.maxSteps})</td></tr>
-        <tr><td>Estado</td><td>G:${state.gravityEnabled ? 'ON' : 'OFF'} · BVH:${state.bvhEnabled ? 'ON' : 'OFF'} · Morton:${state.mortonEnabled ? 'ON' : 'OFF'}</td></tr>
-        <tr><td>Vista activa</td><td>${viewModeLabel(state.viewMode)}</td></tr>
+        <tr><td>Gravedad</td><td>${state.gravityEnabled ? 'ON (espacio curvo)' : 'OFF (luz recta)'}</td></tr>
       </table>
     `;
   }

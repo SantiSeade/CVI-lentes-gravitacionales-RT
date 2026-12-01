@@ -21,10 +21,8 @@ const MAX_SPOTLIGHTS: u32 = 3u;
 const BVH_STACK_SIZE: u32 = 32u;
 const WORKGROUP_SIZE: u32 = 64u;
 
-// Bits del campo `flags` de FrameUniforms / PresentUniforms.
+// Bits del campo `flags` de FrameUniforms.
 const FLAG_GRAVITY: u32 = 1u;
-const FLAG_BVH: u32 = 2u;
-const FLAG_MORTON: u32 = 4u;
 const FLAG_BACKGROUND: u32 = 8u;
 const FLAG_STAR_LIGHT: u32 = 16u;
 const FLAG_ACCRETION_DISK: u32 = 32u;
@@ -33,11 +31,6 @@ const FLAG_PLANET_TEXTURES: u32 = 64u;
 // Bits del campo `flags` de cada SpotLight.
 const SPOT_FLAG_ENABLED: u32 = 1u;
 const SPOT_FLAG_PARALLEL: u32 = 2u;
-
-// Modos de visualización (`view_mode`).
-const VIEW_NORMAL: u32 = 0u;
-const VIEW_HEAT_STEPS: u32 = 1u;
-const VIEW_HEAT_BVH: u32 = 2u;
 
 // Tipos de patrón procedural en Material.
 const PATTERN_NONE: u32 = 0u;
@@ -77,7 +70,7 @@ struct FrameUniforms {
   light_pos: vec3f,
   ambient: f32,
   light_color: vec3f,
-  heat_max: f32,
+  _pad_light: f32,
   width: u32,
   height: u32,
   max_steps: u32,
@@ -87,7 +80,7 @@ struct FrameUniforms {
   dt_max_rel: f32,
   dt_max_abs: f32,
   bh_count: u32,
-  view_mode: u32,
+  _pad_view: u32,
   instance_count: u32,
   thread_offset: u32,
   thread_count: u32,
@@ -167,9 +160,8 @@ struct MeshInfo {
 
 // -----------------------------------------------------------------------------
 //  Código de Morton 2D en GPU (idéntico a src/accel/morton.ts).
-//  Se usa cuando la bandera FLAG_MORTON está activa para mapear el índice del
-//  hilo a coordenadas (x, y) siguiendo una curva Z dentro de cada bloque 8×8 y
-//  también para direccionar el buffer `image`.
+//  Mapea el índice del hilo a coordenadas (x, y) siguiendo una curva Z dentro
+//  de cada bloque 8×8 y también direcciona el buffer `image`.
 // -----------------------------------------------------------------------------
 fn expand_bits_2d(v_in: u32) -> u32 {
   var x = v_in & 0x0000ffffu;
@@ -197,12 +189,8 @@ fn decode_morton_2d(code: u32) -> vec2u {
   return vec2u(compact_bits_2d(code), compact_bits_2d(code >> 1u));
 }
 
-// Índice en el buffer `image` para el píxel (x, y) según esté activo o no el
-// orden Z por bloques de 8×8 píxeles.
-fn pixel_buffer_index(x: u32, y: u32, w: u32, h: u32, use_morton: bool) -> u32 {
-  if (!use_morton) {
-    return y * w + x;
-  }
+// Índice en el buffer `image` para el píxel (x, y) en orden Z por bloques de 8×8 píxeles.
+fn pixel_buffer_index(x: u32, y: u32, w: u32, h: u32) -> u32 {
   let tiles_x = (w + 7u) / 8u;
   let tile_x = x >> 3u;
   let tile_y = y >> 3u;
